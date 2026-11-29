@@ -1,9 +1,9 @@
 "use client";
 
+import { Switch } from "@base-ui/react/switch";
 import {
   Pencil,
   Plus,
-  RotateCcw,
   Search,
   ShieldAlert,
   Stethoscope,
@@ -22,6 +22,7 @@ import {
   PortalTable,
   StatusPill,
 } from "@/components/internal/portal-ui";
+import { useToast } from "@/components/toast/toast-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -70,6 +71,12 @@ type AccountDraft = {
 };
 
 const emptyOptions: AdminAccountOptions = { roles: [], hospitals: [] };
+const defaultFilters = {
+  query: "",
+  roleUuid: "all",
+  status: "all",
+  recordFilter: "active" as RecordFilter,
+};
 const dateTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short",
   timeStyle: "short",
@@ -89,16 +96,14 @@ function isDeleted(account: AccountView) {
 }
 
 export function AccountsManagementScreen() {
+  const { success, error: showError } = useToast();
   const [accounts, setAccounts] = useState<AccountView[]>([]);
   const [options, setOptions] = useState<AdminAccountOptions>(emptyOptions);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [roleUuid, setRoleUuid] = useState("all");
-  const [status, setStatus] = useState("all");
-  const [recordFilter, setRecordFilter] = useState<RecordFilter>("active");
+  const [filterDraft, setFilterDraft] = useState(defaultFilters);
+  const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
-  const [message, setMessage] = useState("");
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [draft, setDraft] = useState<AccountDraft | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -119,7 +124,9 @@ export function AccountsManagementScreen() {
       .catch((error) => {
         if (!active) return;
         console.error("Lỗi khi tải tài khoản:", error);
-        setLoadError("Không tải được danh sách tài khoản");
+        const message = "Không tải được danh sách tài khoản";
+        setLoadError(message);
+        showError(message);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -129,10 +136,11 @@ export function AccountsManagementScreen() {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [showError]);
 
   const activeAccounts = accounts.filter((account) => !isDeleted(account));
   const deletedAccounts = accounts.filter(isDeleted);
+  const { query, roleUuid, status, recordFilter } = filters;
   const normalizedQuery = query.trim().toLocaleLowerCase("vi");
   const filteredAccounts = accounts.filter((account) => {
     const searchText = `${account.phone} ${account.uuid} ${account.roleName ?? ""} ${account.hospitalName ?? "Toàn hệ thống"}`.toLocaleLowerCase("vi");
@@ -179,6 +187,7 @@ export function AccountsManagementScreen() {
     setMutationError(null);
     const patientProfile = account.patientProfile;
     const doctorProfile = account.doctorProfile;
+    const currentProfile = account.roleIsDoctor ? doctorProfile : patientProfile;
     setDraft({
       uuid: account.uuid,
       phone: account.phone,
@@ -186,12 +195,12 @@ export function AccountsManagementScreen() {
       roleUuid: account.roleUuid ?? "",
       hospitalUuid: account.hospitalUuid ?? "",
       status: account.status,
-      name: doctorProfile?.name ?? patientProfile?.name ?? "",
+      name: currentProfile?.name ?? "",
       gender: patientProfile?.gender ?? "",
       birthdate: patientProfile?.birthdate.slice(0, 10) ?? "",
       email: account.email,
       slug: doctorProfile?.slug ?? "",
-      avatar: doctorProfile?.avatar ?? patientProfile?.avatar ?? "",
+      avatar: currentProfile?.avatar ?? "",
       medicalCode: patientProfile?.medicalCode ?? "",
       departmentDisplay: doctorProfile?.departmentDisplay ?? "",
       introduction: doctorProfile?.introduction ?? "",
@@ -231,8 +240,8 @@ export function AccountsManagementScreen() {
         : {
             name: draft.name.trim(),
             avatar: draft.avatar.trim(),
-            gender: draft.gender as Gender,
-            birthdate: draft.birthdate,
+            gender: draft.gender || undefined,
+            birthdate: draft.birthdate || undefined,
             medicalCode: draft.medicalCode.trim(),
           };
       const response = draft.uuid
@@ -253,36 +262,38 @@ export function AccountsManagementScreen() {
       setAccounts((current) => draft.uuid
         ? current.map((item) => item.uuid === mapped.uuid ? mapped : item)
         : [mapped, ...current]);
-      setMessage(draft.uuid ? `Đã cập nhật tài khoản ${mapped.phone}.` : `Đã tạo tài khoản ${mapped.phone}.`);
+      success(draft.uuid ? "Đã cập nhật tài khoản" : "Đã tạo tài khoản", mapped.phone);
       setDraft(null);
     } catch (error) {
       console.error("Không thể lưu tài khoản:", error);
-      setMutationError("Không thể lưu tài khoản. Kiểm tra thông tin tài khoản và hồ sơ.");
+      const title = "Không thể lưu tài khoản";
+      const description = "Kiểm tra thông tin tài khoản và hồ sơ.";
+      setMutationError(`${title}. ${description}`);
+      showError(title, description);
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function updateDeletedAt(account: AccountView, deleted: boolean) {
-    if (submitting) return;
-    if (!window.confirm(`${deleted ? "Xóa" : "Khôi phục"} tài khoản ${account.phone}?`)) return;
-
+  async function updateStatus(account: AccountView, enabled: boolean) {
+    if (submitting || isDeleted(account)) return;
     setSubmitting(true);
-    setMutationError(null);
     try {
-      if (deleted) await adminAccountService.delete(account.uuid);
-      else await adminAccountService.restore(account.uuid);
+      const status = enabled ? BaseStatus.Active : BaseStatus.InActive;
+      const response = await adminAccountService.updateStatus(account.uuid, status);
+      const updated = response.data;
+      if (!updated) throw new Error("API không trả về trạng thái tài khoản");
 
-      const now = new Date();
       setAccounts((current) => current.map((item) => item.uuid === account.uuid
-        ? { ...item, deletedAt: deleted ? now : new Date(0), updatedAt: now }
+        ? { ...item, status: updated.status, updatedAt: new Date(updated.updatedAt) }
         : item));
-      setMessage(deleted
-        ? `Đã xóa tài khoản ${account.phone}. Dữ liệu vẫn được giữ để khôi phục.`
-        : `Đã khôi phục tài khoản ${account.phone}.`);
+      success(
+        updated.status === BaseStatus.Active ? "Đã kích hoạt tài khoản" : "Đã vô hiệu hóa tài khoản",
+        account.phone,
+      );
     } catch (error) {
-      console.error("Không thể thay đổi tài khoản:", error);
-      setMutationError(`Không thể ${deleted ? "xóa" : "khôi phục"} tài khoản.`);
+      console.error("Không thể cập nhật trạng thái tài khoản:", error);
+      showError("Không thể cập nhật trạng thái tài khoản", account.phone);
     } finally {
       setSubmitting(false);
     }
@@ -297,6 +308,7 @@ export function AccountsManagementScreen() {
 
   const rows = paginatedAccounts.map((account) => {
     const deleted = isDeleted(account);
+    const enabled = account.status === BaseStatus.Active;
     return [
       <div key={`${account.uuid}-identity`}>
         <p>{account.phone}</p>
@@ -304,63 +316,80 @@ export function AccountsManagementScreen() {
       </div>,
       <StatusPill key={`${account.uuid}-role`} tone={account.roleIsDoctor ? "blue" : "purple"}>{account.roleName ?? "Chưa gán role"}</StatusPill>,
       account.hospitalName ?? "Toàn hệ thống",
-      <StatusPill key={`${account.uuid}-status`} tone={account.status === BaseStatus.Active ? "green" : "amber"}>{account.status === BaseStatus.Active ? "Hoạt động" : "Vô hiệu hóa"}</StatusPill>,
-      <div key={`${account.uuid}-record`}>
-        <StatusPill tone={deleted ? "red" : "green"}>{deleted ? "Đã xóa" : "Đang quản lý"}</StatusPill>
-        {deleted ? <p className="mt-1 text-xs text-muted-foreground">{dateTimeFormatter.format(account.deletedAt)}</p> : null}
-      </div>,
+      account.email || <span className="text-muted-foreground">Chưa có email</span>,
+      deleted ? (
+        <StatusPill key={`${account.uuid}-status`} tone="red">Đã xóa</StatusPill>
+      ) : (
+        <div key={`${account.uuid}-status`} className="flex items-center gap-2 whitespace-nowrap">
+          <Switch.Root
+            aria-label={`Trạng thái hoạt động của tài khoản ${account.phone}`}
+            checked={enabled}
+            disabled={submitting}
+            onCheckedChange={(checked) => void updateStatus(account, checked)}
+            className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-slate-300 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked]:bg-primary data-[disabled]:cursor-wait data-[disabled]:opacity-60"
+          >
+            <Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" />
+          </Switch.Root>
+          <span aria-hidden="true" className="text-xs text-muted-foreground">
+            {enabled ? "Hoạt động" : "Vô hiệu hóa"}
+          </span>
+        </div>
+      ),
       dateTimeFormatter.format(account.updatedAt),
-      <div key={`${account.uuid}-actions`} className="flex gap-1">
-        {!deleted ? <Button type="button" size="icon-sm" variant="ghost" aria-label={`Sửa ${account.phone}`} onClick={() => openEdit(account)}><Pencil /></Button> : null}
-        <Button type="button" size="sm" variant={deleted ? "outline" : "destructive"} disabled={submitting} onClick={() => void updateDeletedAt(account, !deleted)}>
-          {deleted ? <RotateCcw /> : <Trash2 />}{deleted ? "Khôi phục" : "Xóa"}
-        </Button>
+      <div key={`${account.uuid}-actions`} className="flex justify-center">
+        {!deleted ? <Button type="button" size="icon-sm" variant="ghost" aria-label={`Sửa ${account.phone}`} disabled={submitting} onClick={() => openEdit(account)}><Pencil /></Button> : null}
       </div>,
     ];
   });
 
   return (
     <div className="space-y-6">
-      <PortalPageHeader eyebrow="Kiểm soát truy cập" title="Tài khoản hệ thống" description="Quản lý trạng thái, role, chi nhánh và vòng đời dữ liệu của tài khoản nhân sự." actions={<Button type="button" size="sm" onClick={openCreate}><Plus />Tạo tài khoản</Button>} />
+      <PortalPageHeader eyebrow="Kiểm soát truy cập" title="Tài khoản hệ thống" description="Quản lý trạng thái, role, chi nhánh và vòng đời dữ liệu của tài khoản nhân sự." actions={<Button type="button" size="sm" disabled={submitting} onClick={openCreate}><Plus />Tạo tài khoản</Button>} />
       <MetricGrid>
         <MetricCard label="Đang quản lý" value={String(activeAccounts.length)} detail={`${activeAccounts.filter((item) => item.status === BaseStatus.Active).length} tài khoản hoạt động`} icon={<UsersRound className="size-5" />} />
         <MetricCard label="Role đang dùng" value={String(new Set(activeAccounts.map((item) => item.roleUuid)).size)} detail={`${options.roles.length} role đã cấu hình`} icon={<ShieldAlert className="size-5" />} tone="cyan" />
         <MetricCard label="Bác sĩ" value={String(activeAccounts.filter((item) => item.roleIsDoctor).length)} detail="Chỉ tính bản ghi chưa xóa" icon={<Stethoscope className="size-5" />} tone="green" />
         <MetricCard label="Đã xóa" value={String(deletedAccounts.length)} detail="Có thể khôi phục bất kỳ lúc nào" icon={<Trash2 className="size-5" />} tone="red" />
       </MetricGrid>
-      {message ? <p role="status" className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{message}</p> : null}
-      {mutationError && !draft ? <p role="alert" className="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{mutationError}</p> : null}
       <PortalSection title="Danh sách tài khoản" description={`${filteredAccounts.length} kết quả theo bộ lọc hiện tại`}>
-        <div className="border-b bg-[#fbfdfe] p-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <form
+          className="border-b bg-[#fbfdfe] p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFilters(filterDraft);
+            setPage(1);
+          }}
+          onReset={(event) => {
+            event.preventDefault();
+            setFilterDraft(defaultFilters);
+            setFilters(defaultFilters);
+            setPage(1);
+          }}
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <label className="relative min-w-0 flex-1 lg:max-w-sm">
               <span className="sr-only">Tìm tài khoản</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Tìm số điện thoại, mã hoặc cơ sở" className="h-9 pl-9" />
+              <Input value={filterDraft.query} onChange={(event) => setFilterDraft({ ...filterDraft, query: event.target.value })} placeholder="Tìm số điện thoại, mã hoặc cơ sở" className="h-9 pl-9" />
             </label>
-            <select aria-label="Lọc theo role" value={roleUuid} onChange={(event) => { setRoleUuid(event.target.value); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
+            <select aria-label="Lọc theo role" value={filterDraft.roleUuid} onChange={(event) => setFilterDraft({ ...filterDraft, roleUuid: event.target.value })} className="h-9 rounded-md border bg-white px-3 text-sm">
               <option value="all">Tất cả role</option>
               {options.roles.map((role) => <option key={role.uuid} value={role.uuid}>{role.name}</option>)}
             </select>
-            <select aria-label="Lọc theo trạng thái tài khoản" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-9 rounded-md border bg-white px-3 text-sm">
+            <select aria-label="Lọc theo trạng thái tài khoản" value={filterDraft.status} onChange={(event) => setFilterDraft({ ...filterDraft, status: event.target.value })} className="h-9 rounded-md border bg-white px-3 text-sm">
               <option value="all">Mọi trạng thái</option>
               <option value={BaseStatus.Active}>Hoạt động</option>
               <option value={BaseStatus.InActive}>Vô hiệu hóa</option>
             </select>
+            <div className="flex gap-2">
+              <Button type="submit">Lọc</Button>
+              <Button type="reset" variant="outline">Đặt lại</Button>
+            </div>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2" aria-label="Lọc vòng đời bản ghi">
-            {([
-              ["active", `Đang quản lý (${activeAccounts.length})`],
-              ["deleted", `Đã xóa (${deletedAccounts.length})`],
-              ["all", `Tất cả (${accounts.length})`],
-            ] as const).map(([value, label]) => (
-              <Button key={value} type="button" size="sm" variant={recordFilter === value ? "default" : "outline"} aria-pressed={recordFilter === value} onClick={() => { setRecordFilter(value); setPage(1); }}>{label}</Button>
-            ))}
-          </div>
-        </div>
+        </form>
         {rows.length > 0 ? (
           <>
-            <PortalTable caption="Danh sách tài khoản hệ thống" columns={["Tài khoản", "Role", "Chi nhánh", "Trạng thái", "Bản ghi", "Cập nhật", "Thao tác"]} rows={rows} />
+            <PortalTable caption="Danh sách tài khoản hệ thống" columns={["Tài khoản", "Role", "Chi nhánh", "Email", "Trạng thái", "Cập nhật", "Thao tác"]} rows={rows} />
             <PortalPagination page={safePage} totalItems={filteredAccounts.length} onPageChange={setPage} />
           </>
         ) : (
@@ -396,7 +425,7 @@ export function AccountsManagementScreen() {
                   <Label htmlFor="account-role">Chọn quyền</Label>
                   <select id="account-role"
                     required value={draft.roleUuid}
-                    disabled={Boolean(draft.uuid)}
+                    disabled={submitting}
                     onChange={(event) => {
                       const role = options.roles.find((item) => item.uuid === event.target.value);
                       setDraft({

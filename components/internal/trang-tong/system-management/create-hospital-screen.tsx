@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { PortalPageHeader, PortalSection } from "@/components/internal/portal-ui";
 import { SafeMarkdown } from "@/components/shared/safe-markdown";
+import { useToast } from "@/components/toast/toast-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +26,7 @@ export function CreateHospitalScreen() {
 
 export function HospitalFormScreen({ hospitalUuid }: { hospitalUuid?: string }) {
   const router = useRouter();
+  const { success, error: showError } = useToast();
   const isEditing = Boolean(hospitalUuid);
   const [form, setForm] = useState<CreateHospitalRequest>({
     name: "",
@@ -70,14 +72,16 @@ export function HospitalFormScreen({ hospitalUuid }: { hospitalUuid?: string }) 
       .catch((loadError) => {
         if (controller.signal.aborted) return;
         console.error("Không thể tải cơ sở y tế:", loadError);
-        setError("Không thể tải thông tin cơ sở y tế.");
+        const message = "Không thể tải thông tin cơ sở y tế";
+        setError(message);
+        showError(message);
       })
       .finally(() => {
         if (!controller.signal.aborted) setIsLoading(false);
       });
 
     return () => controller.abort();
-  }, [hospitalUuid]);
+  }, [hospitalUuid, showError]);
 
   useEffect(() => {
     return () => {
@@ -129,10 +133,14 @@ export function HospitalFormScreen({ hospitalUuid }: { hospitalUuid?: string }) 
       setSubmitStatus(isEditing ? "Đang lưu thay đổi..." : "Đang tạo cơ sở y tế...");
       if (hospitalUuid) await adminHospitalService.update(hospitalUuid, payload);
       else await adminHospitalService.create(payload);
+      success(isEditing ? "Đã cập nhật cơ sở y tế" : "Đã tạo cơ sở y tế", payload.name);
       router.push(hospitalListPath);
     } catch (submitError) {
       console.error(`Không thể ${isEditing ? "cập nhật" : "tạo"} cơ sở y tế:`, submitError);
-      setError(`Không thể ${isEditing ? "cập nhật" : "tạo"} cơ sở y tế. Vui lòng kiểm tra thông tin và thử lại.`);
+      showError(
+        isEditing ? "Không thể cập nhật cơ sở y tế" : "Không thể tạo cơ sở y tế",
+        "Vui lòng kiểm tra thông tin và thử lại.",
+      );
     } finally {
       setIsSubmitting(false);
       setSubmitStatus("");

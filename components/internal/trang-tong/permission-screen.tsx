@@ -59,6 +59,7 @@ const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short",
   timeStyle: "short",
 });
+const defaultFilters = { query: "", status: "all" as RoleStatusFilter };
 
 type RoleDraft = {
   uuid?: string;
@@ -97,21 +98,23 @@ export function PermissionManagementScreen() {
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [selectedRoleUuid, setSelectedRoleUuid] = useState("");
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<RoleStatusFilter>("all");
+  const [filterDraft, setFilterDraft] = useState(defaultFilters);
+  const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState<RoleDraft | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
+  const { query, status } = filters;
   const loadData = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
     try {
       const [items, permissionItems] = await Promise.all([
-        roleService.getAll(query, statusFilter, signal),
+        roleService.getAll(query, status, signal),
         permissionService.getPermissions(signal),
       ]);
+      if (signal?.aborted) return;
       setRoles(items);
       setPermissions(permissionItems);
       setSelectedRoleUuid((current) =>
@@ -123,7 +126,7 @@ export function PermissionManagementScreen() {
     } finally {
       if (!signal?.aborted) setIsLoading(false);
     }
-  }, [query, statusFilter, showError]);
+  }, [query, status, showError]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -213,10 +216,12 @@ export function PermissionManagementScreen() {
         ? await roleService.update(draft.uuid, payload)
         : await roleService.create(payload);
       setDraft(null);
-      await loadData();
       success(draft.uuid ? "Đã cập nhật vai trò" : "Đã tạo vai trò", saved.name);
+      await loadData();
     } catch (error) {
-      setFormError(getRoleApiError(error, "Không thể lưu vai trò. Vui lòng thử lại."));
+      const description = getRoleApiError(error, "Vui lòng thử lại.");
+      setFormError(description);
+      showError("Không thể lưu vai trò", description);
     } finally {
       setIsSubmitting(false);
     }
@@ -227,8 +232,8 @@ export function PermissionManagementScreen() {
     setIsSubmitting(true);
     try {
       await roleService.delete(role.uuid);
-      await loadData();
       success("Đã xóa vai trò", role.name);
+      await loadData();
     } catch (error) {
       showError("Không thể xóa vai trò", getRoleApiError(error, "Vui lòng thử lại."));
     } finally {
@@ -312,8 +317,21 @@ export function PermissionManagementScreen() {
         title="Danh sách role"
         description={`${activeCount} hoạt động, ${inactiveCount} tạm ngưng trong kết quả hiện tại`}
       >
-        <div className="border-b bg-muted/20 p-4">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <form
+          className="border-b bg-muted/20 p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFilters(filterDraft);
+            setPage(1);
+          }}
+          onReset={(event) => {
+            event.preventDefault();
+            setFilterDraft(defaultFilters);
+            setFilters(defaultFilters);
+            setPage(1);
+          }}
+        >
+          <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end">
             <label className="block w-full space-y-1.5 lg:max-w-md">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Tìm kiếm
@@ -321,8 +339,8 @@ export function PermissionManagementScreen() {
               <span className="relative block">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  value={query}
-                  onChange={(event) => { setQuery(event.target.value); setPage(1); }}
+                  value={filterDraft.query}
+                  onChange={(event) => setFilterDraft({ ...filterDraft, query: event.target.value })}
                   placeholder="Tên hoặc mô tả vai trò"
                   className="h-9 bg-background pl-9"
                 />
@@ -339,17 +357,21 @@ export function PermissionManagementScreen() {
                     key={value}
                     type="button"
                     size="sm"
-                    variant={statusFilter === value ? "default" : "outline"}
-                    aria-pressed={statusFilter === value}
-                    onClick={() => { setStatusFilter(value); setPage(1); }}
+                    variant={filterDraft.status === value ? "default" : "outline"}
+                    aria-pressed={filterDraft.status === value}
+                    onClick={() => setFilterDraft({ ...filterDraft, status: value })}
                   >
                     {value === "all" ? "Tất cả" : value === BaseStatus.Active ? "Hoạt động" : "Tạm ngưng"}
                   </Button>
                 ))}
               </div>
             </div>
+            <div className="flex gap-2">
+              <Button type="submit" disabled={isSubmitting}>Lọc</Button>
+              <Button type="reset" variant="outline" disabled={isSubmitting}>Đặt lại</Button>
+            </div>
           </div>
-        </div>
+        </form>
         {isLoading ? (
           <p className="p-8 text-center text-sm text-muted-foreground">Đang tải danh sách vai trò...</p>
         ) : rows.length ? (

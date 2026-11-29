@@ -4,8 +4,9 @@ import { isAxiosError } from "axios";
 import { CalendarClock, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { PortalPageHeader, PortalSection, PortalTable, StatusPill } from "@/components/internal/portal-ui";
+import { INTERNAL_PAGE_SIZE, PortalPageHeader, PortalSection, PortalTable, StatusPill, PortalPagination } from "@/components/internal/portal-ui";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
+import { useToast } from "@/components/toast/toast-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,15 +25,19 @@ const dayNames = [
   "Thứ Bảy",
 ];
 
+type TimeWorkingVisibility = "current" | "deleted";
+const defaultVisibility: TimeWorkingVisibility = "current";
+
 export function TimeWorkingCatalogScreen() {
+  const { success, error: showError } = useToast();
   const [workings, setWorkings] = useState<TimeWorking[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState<TimeWorking | null>(null);
-  const [visibility, setVisibility] = useState<"current" | "deleted">(
-    "current",
-  );
+  const [visibilityDraft, setVisibilityDraft] = useState<TimeWorkingVisibility>(defaultVisibility);
+  const [visibility, setVisibility] = useState<TimeWorkingVisibility>(defaultVisibility);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,7 +52,9 @@ export function TimeWorkingCatalogScreen() {
       .catch((requestError) => {
         if (!active) return;
         console.error("Lỗi khi tải khung giờ làm việc:", requestError);
-        setError("Không tải được danh sách khung giờ làm việc");
+        const message = "Không tải được danh sách khung giờ làm việc";
+        setLoadError(message);
+        showError(message);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -57,11 +64,23 @@ export function TimeWorkingCatalogScreen() {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [showError]);
+
+  const filteredWorkings = workings.filter((working) =>
+    visibility === "deleted"
+      ? working.deletedAt.getTime() > 0
+      : working.deletedAt.getTime() === 0,
+  );
+
+  const totalPages = Math.max(1, Math.ceil(filteredWorkings.length / INTERNAL_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedAccounts = filteredWorkings.slice(
+    (safePage - 1) * INTERNAL_PAGE_SIZE,
+    safePage * INTERNAL_PAGE_SIZE,
+  );
 
   async function saveWorking(value: ScheduleFormValue) {
     setSubmitting(true);
-    setError(null);
     try {
       const payload = {
         dayOfWeek: value.dayOfWeek,
@@ -82,10 +101,12 @@ export function TimeWorkingCatalogScreen() {
         ).sort(compareTimeWorking),
       );
       setEditing(null);
+      success(editing ? "Đã cập nhật khung giờ" : "Đã tạo khung giờ");
     } catch (requestError) {
       console.error("Không thể lưu khung giờ:", requestError);
-      setError(
-        "Không thể lưu khung giờ. Khung giờ có thể đã tồn tại hoặc giờ kết thúc không hợp lệ.",
+      showError(
+        "Không thể lưu khung giờ",
+        "Khung giờ có thể đã tồn tại hoặc giờ kết thúc không hợp lệ.",
       );
     } finally {
       setSubmitting(false);
@@ -99,7 +120,6 @@ export function TimeWorkingCatalogScreen() {
       return;
 
     setSubmitting(true);
-    setError(null);
     try {
       if (deleted) await adminTimeWorkingService.delete(working.uuid);
       else await adminTimeWorkingService.restore(working.uuid);
@@ -115,20 +135,16 @@ export function TimeWorkingCatalogScreen() {
             : item,
         ),
       );
+      success(deleted ? "Đã xóa khung giờ" : "Đã khôi phục khung giờ");
     } catch (requestError) {
       console.error("Không thể thay đổi khung giờ:", requestError);
-      setError(`Không thể ${deleted ? "xóa" : "khôi phục"} khung giờ.`);
+      showError(deleted ? "Không thể xóa khung giờ" : "Không thể khôi phục khung giờ");
     } finally {
       setSubmitting(false);
     }
   }
 
-  const visibleWorkings = workings.filter((working) =>
-    visibility === "deleted"
-      ? working.deletedAt.getTime() > 0
-      : working.deletedAt.getTime() === 0,
-  );
-  const rows = visibleWorkings.map((working) => [
+  const rows = paginatedAccounts.map((working) => [
     dayNames[working.dayOfWeek],
     working.startTime,
     working.endTime,
@@ -188,35 +204,51 @@ export function TimeWorkingCatalogScreen() {
         title="Khung giờ làm việc"
         description="Tạo các khung giờ chuẩn để gán cho bệnh viện và lịch làm việc bác sĩ."
       />
-      {error ? (
+      {loadError ? (
         <p
-          role="alert"
           className="border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
         >
-          {error}
+          {loadError}
         </p>
       ) : null}
       <PortalSection
         title="Danh sách khung giờ"
         description={`${workings.length} khung giờ đang hoạt động`}
       >
-        <div className="flex justify-end border-b p-4">
+        <form
+          className="flex flex-wrap items-center justify-end gap-2 border-b p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setVisibility(visibilityDraft);
+            setPage(1);
+          }}
+          onReset={(event) => {
+            event.preventDefault();
+            setVisibilityDraft(defaultVisibility);
+            setVisibility(defaultVisibility);
+            setPage(1);
+          }}
+        >
           <select
-            value={visibility}
-            onChange={(event) =>
-              setVisibility(event.target.value as "current" | "deleted")
-            }
+            aria-label="Lọc trạng thái khung giờ"
+            value={visibilityDraft}
+            onChange={(event) => setVisibilityDraft(event.target.value as TimeWorkingVisibility)}
             className="h-9 rounded-md border bg-white px-3 text-sm"
           >
             <option value="current">Khung giờ hiện hành</option>
             <option value="deleted">Đã xóa</option>
           </select>
-        </div>
+          <div className="flex gap-2">
+            <Button type="submit">Lọc</Button>
+            <Button type="reset" variant="outline">Đặt lại</Button>
+          </div>
+        </form>
         <PortalTable
           caption="Danh sách khung giờ làm việc"
           columns={["Ngày", "Bắt đầu", "Kết thúc", "Trạng thái", "Thao tác"]}
           rows={rows}
         />
+        <PortalPagination page={safePage} totalItems={filteredWorkings.length} onPageChange={setPage} />
       </PortalSection>
       <ScheduleForm
         key={editing?.uuid ?? "create-time-working"}

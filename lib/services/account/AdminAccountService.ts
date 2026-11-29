@@ -102,6 +102,14 @@ class AdminAccountService {
     return response.data;
   }
 
+  async updateStatus(uuid: string, status: BaseStatus) {
+    const response = await httpClient.patch<ApiResponse<Pick<AdminAccountItem, "status" | "updatedAt">>>(
+      `/admin/accounts/${uuid}/status`,
+      { status },
+    );
+    return response.data;
+  }
+
   async delete(uuid: string) {
     await httpClient.delete(`/admin/accounts/${uuid}`);
   }

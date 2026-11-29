@@ -46,6 +46,7 @@ public sealed class AdminAccountsController(AccountService accountService) : Con
     }
 
     [HttpPut("{uuid:guid}")]
+    [RequirePermission("Tài khoản:update")]
     public async Task<IActionResult> Update(Guid uuid, UpdateAccountRequest request, CancellationToken cancellationToken)
     {
         try
@@ -59,6 +60,20 @@ public sealed class AdminAccountsController(AccountService accountService) : Con
         {
             return Conflict(new { Message = exception.Message });
         }
+    }
+
+    [HttpPatch("{uuid:guid}/status")]
+    [RequirePermission("Tài khoản:update")]
+    public async Task<IActionResult> UpdateStatus(
+        Guid uuid,
+        UpdateAccountStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var status = request.Status!.Value;
+        var updatedAt = await accountService.UpdateAccountStatusAsync(uuid, status, cancellationToken);
+        return updatedAt is null
+            ? NotFound(new { Message = "Không tìm thấy tài khoản" })
+            : Ok(new { Data = new { Status = status, UpdatedAt = updatedAt.Value } });
     }
 
     [HttpDelete("{uuid:guid}")]

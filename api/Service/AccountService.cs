@@ -153,47 +153,29 @@ public sealed class AccountService(
         var phone = NormalizePhone(request.Phone);
         await EnsurePhoneAvailableAsync(phone, uuid, cancellationToken);
         var email = await NormalizeAndValidateEmailAsync(request.Email, uuid, cancellationToken);
-        if (request.RoleUuid != account.RoleUuid)
-        {
-            throw new InvalidOperationException("Khong the thay doi role cua tai khoan da tao");
-        }
         var role = await ValidateReferencesAsync(request.RoleUuid, request.HospitalUuid, cancellationToken);
+        var roleChanged = account.RoleUuid != role.Uuid;
         var name = request.Name.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
             throw new InvalidOperationException("Ho va ten la bat buoc");
         }
 
-        DoctorProfile? doctorProfile = null;
-        PatientProfile? patientProfile = null;
-        if (role.IsDoctor)
-        {
-            doctorProfile = await dbContext.DoctorProfiles.FirstOrDefaultAsync(
-                item => item.AccountUuid == uuid,
-                cancellationToken);
-            if (doctorProfile is null)
-            {
-                throw new InvalidOperationException("Khong tim thay ho so bac si cua tai khoan");
-            }
-        }
-        else
-        {
-            patientProfile = await dbContext.PatientProfiles.FirstOrDefaultAsync(
-                item => item.AccountUuid == uuid,
-                cancellationToken);
-            if (patientProfile is null)
-            {
-                throw new InvalidOperationException("Khong tim thay ho so benh nhan cua tai khoan");
-            }
-        }
+        var doctorProfile = await dbContext.DoctorProfiles.FirstOrDefaultAsync(
+            item => item.AccountUuid == uuid,
+            cancellationToken);
         var slug = request.Slug?.Trim();
 
         if (role.IsDoctor)
         {
-            slug = string.IsNullOrWhiteSpace(slug) ? doctorProfile!.Slug : slug;
+            if (string.IsNullOrWhiteSpace(slug))
+            {
+                slug = doctorProfile?.Slug ?? $"doctor-{uuid:N}";
+            }
+
             if (await dbContext.DoctorProfiles.AnyAsync(
                     item => item.Slug == slug &&
-                            item.Uuid != doctorProfile!.Uuid,
+                            item.AccountUuid != uuid,
                     cancellationToken))
             {
                 throw new InvalidOperationException("Slug bac si da ton tai");
@@ -207,19 +189,28 @@ public sealed class AccountService(
             }
         }
 
+        var now = DateTime.UtcNow;
         account.Phone = phone;
         account.Email = email;
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
             account.Password = passwordHasher.Hash(request.Password);
         }
+        account.RoleUuid = role.Uuid;
         account.HospitalUuid = request.HospitalUuid;
         account.Status = request.Status;
-        account.UpdatedAt = DateTime.UtcNow;
+        account.UpdatedAt = now;
 
         if (role.IsDoctor)
         {
-            doctorProfile!.Avatar = request.Avatar?.Trim() ?? string.Empty;
+            if (doctorProfile is null)
+            {
+                doctorProfile = new DoctorProfile { Uuid = Guid.NewGuid(), AccountUuid = uuid, CreatedAt = now };
+                dbContext.DoctorProfiles.Add(doctorProfile);
+            }
+            if (roleChanged) doctorProfile.DeletedAt = null;
+
+            doctorProfile.Avatar = request.Avatar?.Trim() ?? string.Empty;
             doctorProfile.Name = name;
             doctorProfile.Slug = slug!;
             doctorProfile.DepartmentDisplay = request.DepartmentDisplay?.Trim() ?? string.Empty;
@@ -229,19 +220,56 @@ public sealed class AccountService(
             doctorProfile.Workplace = request.Workplace?.Trim() ?? string.Empty;
             doctorProfile.IsFeatured = request.IsFeatured;
             doctorProfile.HospitalUuid = request.HospitalUuid;
+            doctorProfile.UpdatedAt = now;
         }
         else
         {
-            patientProfile!.Avatar = request.Avatar?.Trim() ?? string.Empty;
+            if (roleChanged && doctorProfile is { DeletedAt: null })
+            {
+                doctorProfile.DeletedAt = now;
+                doctorProfile.UpdatedAt = now;
+            }
+
+            var patientProfile = await dbContext.PatientProfiles.FirstOrDefaultAsync(
+                item => item.AccountUuid == uuid,
+                cancellationToken);
+            if (patientProfile is null)
+            {
+                patientProfile = new PatientProfile
+                {
+                    Uuid = Guid.NewGuid(),
+                    AccountUuid = uuid,
+                    Birthdate = new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                };
+                dbContext.PatientProfiles.Add(patientProfile);
+            }
+
+            patientProfile.Avatar = request.Avatar?.Trim() ?? string.Empty;
             patientProfile.Name = name;
             patientProfile.Gender = request.Gender ?? patientProfile.Gender;
             patientProfile.Birthdate = request.Birthdate?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) ?? patientProfile.Birthdate;
             patientProfile.MedicalCode = request.MedicalCode?.Trim() ?? string.Empty;
-            patientProfile.Email = email!;
+            patientProfile.Email = email;
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return (await MapAccountsAsync([account], cancellationToken)).Single();
+    }
+
+    public async Task<DateTime?> UpdateAccountStatusAsync(
+        Guid uuid,
+        BaseStatus status,
+        CancellationToken cancellationToken)
+    {
+        var updatedAt = DateTime.UtcNow;
+        var affectedRows = await dbContext.Accounts
+            .Where(account => account.Uuid == uuid && account.DeletedAt == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(account => account.Status, status)
+                .SetProperty(account => account.UpdatedAt, updatedAt),
+                cancellationToken);
+
+        return affectedRows == 0 ? null : updatedAt;
     }
 
     public async Task<bool> DeleteAccountAsync(Guid uuid, CancellationToken cancellationToken)

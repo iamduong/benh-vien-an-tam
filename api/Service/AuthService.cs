@@ -146,29 +146,10 @@ public sealed class AuthService(
         Guid accountUuid,
         CancellationToken cancellationToken)
     {
-        var patientProfile = await dbContext.PatientProfiles
-            .AsNoTracking()
-            .SingleOrDefaultAsync(
-                profile => profile.AccountUuid == accountUuid,
-                cancellationToken);
-
-        if (patientProfile is not null)
-        {
-            return new AuthPatientProfileResult(
-                patientProfile.Uuid,
-                patientProfile.AccountUuid!.Value,
-                patientProfile.Avatar,
-                patientProfile.Name,
-                patientProfile.Gender,
-                patientProfile.Birthdate,
-                patientProfile.MedicalCode,
-                patientProfile.Email);
-        }
-
         var doctorProfile = await dbContext.DoctorProfiles
             .AsNoTracking()
             .SingleOrDefaultAsync(
-                profile => profile.AccountUuid == accountUuid,
+                profile => profile.AccountUuid == accountUuid && profile.DeletedAt == null,
                 cancellationToken);
 
         if (doctorProfile is not null)
@@ -189,6 +170,23 @@ public sealed class AuthService(
                 doctorProfile.CreatedAt,
                 doctorProfile.UpdatedAt,
                 doctorProfile.DeletedAt);
+        }
+
+        var patientProfile = await dbContext.PatientProfiles
+            .AsNoTracking()
+            .SingleOrDefaultAsync(profile => profile.AccountUuid == accountUuid, cancellationToken);
+
+        if (patientProfile is not null)
+        {
+            return new AuthPatientProfileResult(
+                patientProfile.Uuid,
+                patientProfile.AccountUuid!.Value,
+                patientProfile.Avatar,
+                patientProfile.Name,
+                patientProfile.Gender,
+                patientProfile.Birthdate,
+                patientProfile.MedicalCode,
+                patientProfile.Email);
         }
 
         var internalAccount = await dbContext.Accounts

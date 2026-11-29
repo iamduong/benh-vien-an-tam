@@ -17,7 +17,7 @@ public class DoctorProfileService
     {
         return await _context.DoctorProfiles
             .AsNoTracking()
-            .Where(dp => dp.AccountUuid == accountUuid)
+            .Where(dp => dp.AccountUuid == accountUuid && dp.DeletedAt == null)
             .Select(dp => new DoctorProfileResponseDto
             {
                 Uuid = dp.Uuid,
@@ -47,7 +47,7 @@ public class DoctorProfileService
     public async Task<DoctorProfileResponseDto?> UpdateProfileAsync(Guid accountUuid, UpdateDoctorProfileRequestDto request, CancellationToken cancellationToken = default)
     {
         var profile = await _context.DoctorProfiles
-            .FirstOrDefaultAsync(dp => dp.AccountUuid == accountUuid, cancellationToken);
+            .FirstOrDefaultAsync(dp => dp.AccountUuid == accountUuid && dp.DeletedAt == null, cancellationToken);
 
         if (profile == null)
         {

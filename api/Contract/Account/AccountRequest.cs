@@ -3,6 +3,13 @@ using api.Model.Enum;
 
 namespace api.Contract.Account;
 
+public sealed class UpdateAccountStatusRequest
+{
+    [Required]
+    [EnumDataType(typeof(BaseStatus))]
+    public BaseStatus? Status { get; init; }
+}
+
 public sealed class CreateAccountRequest
 {
     [Required]
