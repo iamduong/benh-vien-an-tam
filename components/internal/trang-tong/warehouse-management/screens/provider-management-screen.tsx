@@ -49,6 +49,13 @@ export function ProviderManagementScreen() {
     setPage(1);
     setAppliedFilters({ query: query.trim(), status, visibility });
   }
+  function resetFilters() {
+    setQuery(initialFilters.query);
+    setStatus(initialFilters.status);
+    setVisibility(initialFilters.visibility);
+    setAppliedFilters(initialFilters);
+    setPage(1);
+  }
   async function toggleDeleted(item: WarehouseProvider) { if (item.deletedAt) await warehouseService.restoreProvider(item.uuid); else await warehouseService.deleteProvider(item.uuid); await load(); }
 
   const rows = paginated.map((item) => [
@@ -64,6 +71,19 @@ export function ProviderManagementScreen() {
     <PortalPageHeader eyebrow="Đối tác cung ứng" title="Quản lý nhà cung cấp" description="Thêm, sửa, xóa, khôi phục và thay đổi trạng thái nhà cung cấp." actions={<Button onClick={() => setDraft({ ...emptyProvider })}><Plus />Thêm nhà cung cấp</Button>} />
     {message ? <p className="border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p> : null}
     {draft ? <PortalSection title={draft.uuid ? "Chỉnh sửa nhà cung cấp" : "Thêm nhà cung cấp"}><form onSubmit={(event) => void save(event)} className="grid gap-4 p-5 sm:grid-cols-2"><Field label="Tên nhà cung cấp"><Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required /></Field><Field label="Hotline"><Input value={draft.hotline} onChange={(event) => setDraft({ ...draft, hotline: event.target.value })} required /></Field><Field label="Địa chỉ" wide><Input value={draft.address} onChange={(event) => setDraft({ ...draft, address: event.target.value })} required /></Field><Field label="Trạng thái" wide><select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as "Active" | "InActive" })} className="h-10 w-full rounded-md border px-3"><option value="Active">Hoạt động</option><option value="InActive">Tạm ngưng</option></select></Field><div className="flex gap-2 sm:col-span-2"><Button type="button" variant="outline" onClick={() => setDraft(null)}>Hủy</Button><Button type="submit">Lưu nhà cung cấp</Button></div></form></PortalSection> : null}
-    <PortalSection title="Danh sách nhà cung cấp" description={`${filtered.length} kết quả`}><form onSubmit={applyFilters} className="grid gap-3 border-b bg-[#fbfdfe] p-4 md:grid-cols-2 xl:grid-cols-[minmax(16rem,1fr)_12rem_12rem_auto] xl:items-end"><label className="relative"><span className="sr-only">Tìm nhà cung cấp</span><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm tên, địa chỉ, hotline" className="pl-9" /></label><label><span className="sr-only">Trạng thái nhà cung cấp</span><select value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 w-full rounded-md border bg-white px-3"><option value="all">Tất cả trạng thái</option><option value="Active">Hoạt động</option><option value="InActive">Tạm ngưng</option></select></label><label><span className="sr-only">Trạng thái bản ghi</span><select value={visibility} onChange={(event) => setVisibility(event.target.value)} className="h-10 w-full rounded-md border bg-white px-3"><option value="current">Hiện hành</option><option value="deleted">Đã xóa</option><option value="all">Tất cả</option></select></label><Button type="submit" className="h-10">Lọc</Button></form>{rows.length ? <><PortalTable caption="Nhà cung cấp" columns={["Nhà cung cấp", "Địa chỉ", "Trạng thái", "Bản ghi", "Cập nhật", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} totalItems={filtered.length} onPageChange={setPage} alwaysVisible /></> : <Empty />}</PortalSection>
+    <PortalSection title="Danh sách nhà cung cấp" description={`${filtered.length} kết quả`}>
+      <form onSubmit={applyFilters} className="space-y-3 border-b bg-[#fbfdfe] p-4">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(16rem,1fr)_12rem_12rem]">
+          <label className="relative"><span className="sr-only">Tìm nhà cung cấp</span><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm tên, địa chỉ, hotline" className="pl-9" /></label>
+          <label><span className="sr-only">Trạng thái nhà cung cấp</span><select value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 w-full rounded-md border bg-white px-3"><option value="all">Tất cả trạng thái</option><option value="Active">Hoạt động</option><option value="InActive">Tạm ngưng</option></select></label>
+          <label><span className="sr-only">Trạng thái bản ghi</span><select value={visibility} onChange={(event) => setVisibility(event.target.value)} className="h-10 w-full rounded-md border bg-white px-3"><option value="current">Hiện hành</option><option value="deleted">Đã xóa</option><option value="all">Tất cả</option></select></label>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button type="button" variant="outline" className="h-10" onClick={resetFilters}>Đặt lại</Button>
+          <Button type="submit" className="h-10">Lọc</Button>
+        </div>
+      </form>
+      {rows.length ? <><PortalTable caption="Nhà cung cấp" columns={["Nhà cung cấp", "Địa chỉ", "Trạng thái", "Bản ghi", "Cập nhật", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} totalItems={filtered.length} onPageChange={setPage} alwaysVisible /></> : <Empty />}
+    </PortalSection>
   </div>;
 }

@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, Eye, FileDown, Pencil, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { ArrowDownToLine, ArrowUpFromLine, Eye, FileDown, Pencil, Search, ClipboardList, ClipboardCheck, CircleDollarSign, ClipboardX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
-import { INTERNAL_PAGE_SIZE, PortalPageHeader, PortalPagination, PortalSection, PortalTable, StatusPill } from "@/components/internal/portal-ui";
+import { MetricCard, MetricGrid, INTERNAL_PAGE_SIZE, PortalPageHeader, PortalPagination, PortalSection, PortalTable, StatusPill } from "@/components/internal/portal-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { warehouseService, type WarehouseInventory, type WarehouseOptions, type WarehouseTicket } from "@/lib/services/warehouse/WarehouseService";
@@ -17,6 +17,8 @@ type MovementFilters = {
   provider: string;
   medicine: string;
   sort: string;
+  fromDate: string;
+  toDate: string;
 };
 const initialFilters: MovementFilters = {
   query: "",
@@ -24,7 +26,23 @@ const initialFilters: MovementFilters = {
   provider: "all",
   medicine: "all",
   sort: "newest",
+  fromDate: "",
+  toDate: "",
 };
+
+function parseFilterDate(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(year, month - 1, day);
+  if (
+    parsed.getFullYear() !== year ||
+    parsed.getMonth() !== month - 1 ||
+    parsed.getDate() !== day
+  ) {
+    return null;
+  }
+  return parsed;
+}
 
 export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
   const isImport = kind === "imports";
@@ -45,6 +63,11 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
   const [providerFilter, setProviderFilter] = useState("all");
   const [medicineFilter, setMedicineFilter] = useState("all");
   const [sort, setSort] = useState("newest");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [filterError, setFilterError] = useState("");
+  const fromDateInputRef = useRef<HTMLInputElement>(null);
+  const toDateInputRef = useRef<HTMLInputElement>(null);
   const [appliedFilters, setAppliedFilters] = useState<MovementFilters>(initialFilters);
   const [page, setPage] = useState(1);
 
@@ -53,8 +76,21 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
 
   const filteredTickets = useMemo(() => {
     const normalizedQuery = appliedFilters.query.toLocaleLowerCase("vi");
+    const parsedFrom = appliedFilters.fromDate ? parseFilterDate(appliedFilters.fromDate) : null;
+    const parsedTo = appliedFilters.toDate ? parseFilterDate(appliedFilters.toDate) : null;
+    const fromStartMs = parsedFrom ? parsedFrom.getTime() : null;
+    const toEndMs = parsedTo
+      ? new Date(parsedTo.getFullYear(), parsedTo.getMonth(), parsedTo.getDate(), 23, 59, 59, 999).getTime()
+      : null;
+
     return tickets
       .filter((ticket) => {
+        if (fromStartMs !== null || toEndMs !== null) {
+          const createdAtMs = new Date(ticket.createdAt).getTime();
+          if (Number.isNaN(createdAtMs)) return false;
+          if (fromStartMs !== null && createdAtMs < fromStartMs) return false;
+          if (toEndMs !== null && createdAtMs > toEndMs) return false;
+        }
         const searchable = `${ticket.uuid} ${ticket.providerName ?? ""} ${ticket.note} ${ticket.details.map((item) => item.medicineName).join(" ")}`.toLocaleLowerCase("vi");
         return (!normalizedQuery || searchable.includes(normalizedQuery)) &&
           (appliedFilters.status === "all" || ticket.status === appliedFilters.status) &&
@@ -67,6 +103,8 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
   const safePage = Math.min(page, totalPages);
   const paginatedTickets = filteredTickets.slice((safePage - 1) * INTERNAL_PAGE_SIZE, safePage * INTERNAL_PAGE_SIZE);
   const pendingCount = tickets.filter((ticket) => ticket.status === "Pending").length;
+  const canceledCount = tickets.filter((ticket) => ticket.status === "Cancelled").length;
+
   const confirmedValue = tickets.filter((ticket) => ticket.status === "Confirmed").reduce((sum, ticket) => sum + ticketTotal(ticket), 0);
 
   function resetForm() {
@@ -79,6 +117,21 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const parsedFrom = fromDate ? parseFilterDate(fromDate) : null;
+    if (fromDateInputRef.current?.validity.badInput || (fromDate && !parsedFrom)) {
+      setFilterError("Từ ngày không hợp lệ.");
+      return;
+    }
+    const parsedTo = toDate ? parseFilterDate(toDate) : null;
+    if (toDateInputRef.current?.validity.badInput || (toDate && !parsedTo)) {
+      setFilterError("Đến ngày không hợp lệ.");
+      return;
+    }
+    if (parsedFrom && parsedTo && parsedFrom.getTime() > parsedTo.getTime()) {
+      setFilterError("Từ ngày không được lớn hơn đến ngày.");
+      return;
+    }
+    setFilterError("");
     setPage(1);
     setAppliedFilters({
       query: query.trim(),
@@ -86,7 +139,24 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
       provider: providerFilter,
       medicine: medicineFilter,
       sort,
+      fromDate,
+      toDate,
     });
+  }
+
+  function resetFilters() {
+    setQuery(initialFilters.query);
+    setStatusFilter(initialFilters.status);
+    setProviderFilter(initialFilters.provider);
+    setMedicineFilter(initialFilters.medicine);
+    setSort(initialFilters.sort);
+    setFromDate(initialFilters.fromDate);
+    setToDate(initialFilters.toDate);
+    if (fromDateInputRef.current) fromDateInputRef.current.value = "";
+    if (toDateInputRef.current) toDateInputRef.current.value = "";
+    setFilterError("");
+    setAppliedFilters(initialFilters);
+    setPage(1);
   }
 
   function startCreate() {
@@ -182,23 +252,65 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
     <PortalPageHeader eyebrow="Nghiệp vụ kho" title={isImport ? "Nhập hàng" : "Xuất hàng"} description={isImport ? "Tạo và quản lý phiếu nhập thuốc. Phiếu đang chờ có thể xem, chỉnh sửa, xuất PDF hoặc hủy." : "Tạo và quản lý phiếu xuất thuốc. Phiếu đang chờ có thể xem, chỉnh sửa, xuất PDF hoặc hủy."} actions={<Button onClick={startCreate}>{isImport ? <ArrowDownToLine /> : <ArrowUpFromLine />}{isImport ? "Tạo phiếu nhập" : "Tạo phiếu xuất"}</Button>} />
     {message ? <p role="status" className="border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p> : null}
     {error ? <p role="alert" className="border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
-    <div className="grid gap-3 sm:grid-cols-3">
-      <SummaryCard label="Tổng số phiếu" value={String(tickets.length)} detail={`${filteredTickets.length} phiếu phù hợp bộ lọc`} />
-      <SummaryCard label="Chờ xác nhận" value={String(pendingCount)} detail="Có thể chỉnh sửa hoặc hủy" tone={pendingCount ? "amber" : "green"} />
-      <SummaryCard label="Giá trị đã xác nhận" value={money.format(confirmedValue)} detail="Đã được ghi nhận vào tồn kho" />
-    </div>
+    <MetricGrid >
+      <MetricCard label="Tổng số phiếu" value={String(tickets.length)} detail={`${filteredTickets.length} phiếu phù hợp bộ lọc`} icon={<ClipboardList className="size-5" />} />
+      <MetricCard label="Chờ xác nhận" value={String(pendingCount)} detail="Có thể chỉnh sửa hoặc hủy" tone={pendingCount ? "amber" : "green"} icon={<ClipboardCheck className="size-5" />} />
+      <MetricCard label="Hủy" value={String(canceledCount)} detail="Phiếu đã bị hủy" tone="red" icon={<ClipboardX className="size-5" />} />
+      <MetricCard label="Giá trị đã xác nhận" value={money.format(confirmedValue)} detail="Đã được ghi nhận vào tồn kho" icon={<CircleDollarSign className="size-5" />} />
+    </MetricGrid>
+
     {showForm ? <TicketForm key={editingUuid ?? "new"} isImport={isImport} editing={Boolean(editingUuid)} busy={busy} options={options} inventory={inventory} providerUuid={providerUuid} setProviderUuid={setProviderUuid} note={note} setNote={setNote} lines={lines} setLines={setLines} onCancel={resetForm} onSubmit={saveTicket} /> : null}
     {selectedTicket ? <TicketDetail ticket={selectedTicket} isImport={isImport} onClose={() => setSelectedTicket(null)} onPrint={() => printTicket(selectedTicket, isImport)} onEdit={selectedTicket.status === "Pending" ? () => startEdit(selectedTicket) : undefined} /> : null}
     <PortalSection title={`Danh sách phiếu ${isImport ? "nhập" : "xuất"}`} description={`${filteredTickets.length} / ${tickets.length} phiếu`}>
-      <form onSubmit={applyFilters} className="flex flex-col gap-3 border-b bg-[#fbfdfe] p-4 xl:flex-row xl:items-end">
-        <div className="grid min-w-0 flex-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(16rem,1fr)_12rem_14rem_14rem]">
+      <form onSubmit={applyFilters} noValidate className="space-y-3 border-b bg-[#fbfdfe] p-4">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 xl:items-end">
           <label className="relative"><span className="sr-only">Tìm phiếu</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Mã phiếu, tên thuốc, nhà cung cấp..." className="pl-9" /></label>
           <FilterSelect label="Trạng thái" value={statusFilter} onChange={setStatusFilter} options={[{ value: "all", label: "Tất cả trạng thái" }, { value: "Pending", label: "Chờ xác nhận" }, { value: "Confirmed", label: "Đã xác nhận" }, { value: "Cancelled", label: "Đã hủy" }]} />
           {isImport ? <FilterSelect label="Nhà cung cấp" value={providerFilter} onChange={setProviderFilter} options={[{ value: "all", label: "Tất cả nhà cung cấp" }, ...options.providers.map((item) => ({ value: item.uuid, label: item.name }))]} /> : null}
           <FilterSelect label="Thuốc" value={medicineFilter} onChange={setMedicineFilter} options={[{ value: "all", label: "Tất cả thuốc" }, ...options.medicines.map((item) => ({ value: item.uuid, label: item.name }))]} />
           {!isImport ? <FilterSelect label="Sắp xếp" value={sort} onChange={setSort} options={[{ value: "newest", label: "Mới nhất" }, { value: "oldest", label: "Cũ nhất" }, { value: "total-desc", label: "Giá trị cao → thấp" }, { value: "total-asc", label: "Giá trị thấp → cao" }, { value: "medicine", label: "Tên thuốc A → Z" }, { value: "status", label: "Trạng thái" }]} /> : null}
+          <label>
+            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Từ ngày</span>
+            <Input
+              ref={fromDateInputRef}
+              aria-label="Từ ngày"
+              type="date"
+              value={fromDate}
+              onChange={(event) => {
+                setFromDate(event.target.value);
+                if (filterError) setFilterError("");
+              }}
+              onInput={() => {
+                if (filterError) setFilterError("");
+              }}
+            />
+          </label>
+          <label>
+            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Đến ngày</span>
+            <Input
+              ref={toDateInputRef}
+              aria-label="Đến ngày"
+              type="date"
+              value={toDate}
+              onChange={(event) => {
+                setToDate(event.target.value);
+                if (filterError) setFilterError("");
+              }}
+              onInput={() => {
+                if (filterError) setFilterError("");
+              }}
+            />
+          </label>
         </div>
-        <Button type="submit" className="h-10 self-end xl:ml-auto">Lọc</Button>
+        {filterError ? (
+          <p role="alert" className="border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {filterError}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button type="button" variant="outline" className="h-10" onClick={resetFilters}>Đặt lại</Button>
+          <Button type="submit" className="h-10">Lọc</Button>
+        </div>
       </form>
       {rows.length ? <><PortalTable caption="Phiếu kho" columns={["Mã phiếu", isImport ? "Nhà cung cấp" : "Xuất từ", "Mặt hàng", "Tổng giá trị", "Trạng thái", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} totalItems={filteredTickets.length} onPageChange={setPage} alwaysVisible /></> : <Empty />}
     </PortalSection>

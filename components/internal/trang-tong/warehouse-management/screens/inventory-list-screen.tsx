@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, Eye, FileDown, Search } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Eye, FileDown, Search, Boxes, AlertTriangle, ClipboardCheck, CircleDollarSign } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
-import { INTERNAL_PAGE_SIZE, PortalPageHeader, PortalPagination, PortalSection, PortalTable, StatusPill } from "@/components/internal/portal-ui";
+import { MetricGrid, MetricCard, INTERNAL_PAGE_SIZE, PortalPageHeader, PortalPagination, PortalSection, PortalTable, StatusPill } from "@/components/internal/portal-ui";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +16,18 @@ import { Empty, Field, FilterSelect, SummaryCard } from "../warehouse-ticket-ui"
 
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+type InventoryFilters = {
+  query: string;
+  unit: string;
+  stock: string;
+  sort: string;
+};
+const initialFilters: InventoryFilters = {
+  query: "",
+  unit: "all",
+  stock: "all",
+  sort: "name",
+};
 
 export function InventoryListScreen() {
   const [items, setItems] = useState<WarehouseInventory[]>([]);
@@ -23,6 +35,7 @@ export function InventoryListScreen() {
   const [unitFilter, setUnitFilter] = useState("all");
   const [stockFilter, setStockFilter] = useState("all");
   const [sort, setSort] = useState("name");
+  const [appliedFilters, setAppliedFilters] = useState<InventoryFilters>(initialFilters);
   const [page, setPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<WarehouseInventory | null>(null);
   const [exporting, setExporting] = useState<WarehouseInventory | null>(null);
@@ -36,10 +49,10 @@ export function InventoryListScreen() {
   useEffect(() => { const controller = new AbortController(); void Promise.resolve().then(() => load(controller.signal)); return () => controller.abort(); }, [load]);
 
   const filtered = useMemo(() => items
-    .filter((item) => (!query.trim() || item.medicineName.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))) &&
-      (unitFilter === "all" || item.unit === unitFilter) &&
-      (stockFilter === "all" || inventoryStockLevel(item) === stockFilter))
-    .sort((left, right) => compareInventory(left, right, sort)), [items, query, sort, stockFilter, unitFilter]);
+    .filter((item) => (!appliedFilters.query || item.medicineName.toLocaleLowerCase("vi").includes(appliedFilters.query.toLocaleLowerCase("vi"))) &&
+      (appliedFilters.unit === "all" || item.unit === appliedFilters.unit) &&
+      (appliedFilters.stock === "all" || inventoryStockLevel(item) === appliedFilters.stock))
+    .sort((left, right) => compareInventory(left, right, appliedFilters.sort)), [appliedFilters, items]);
   const unitOptions = Array.from(new Set(items.map((item) => item.unit))).sort((left, right) => getMedicineUnitLabel(left).localeCompare(getMedicineUnitLabel(right), "vi"));
   const totalPages = Math.max(1, Math.ceil(filtered.length / INTERNAL_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -47,6 +60,26 @@ export function InventoryListScreen() {
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalValue = items.reduce((sum, item) => sum + item.quantity * item.price, 0);
   const warningCount = items.filter((item) => inventoryStockLevel(item) !== "healthy").length;
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setAppliedFilters({
+      query: query.trim(),
+      unit: unitFilter,
+      stock: stockFilter,
+      sort,
+    });
+  }
+
+  function resetFilters() {
+    setQuery(initialFilters.query);
+    setUnitFilter(initialFilters.unit);
+    setStockFilter(initialFilters.stock);
+    setSort(initialFilters.sort);
+    setAppliedFilters(initialFilters);
+    setPage(1);
+  }
 
   async function createExport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -83,21 +116,27 @@ export function InventoryListScreen() {
     <PortalPageHeader eyebrow="Kho chi nhánh" title="Tồn kho" description="Theo dõi số lượng, giá trị và mức tồn thuốc của bệnh viện đang đăng nhập." actions={<Button type="button" variant="outline" disabled={!filtered.length} onClick={() => printInventoryList(filtered)}><FileDown />In / lưu PDF</Button>} />
     {message ? <p role="status" className="border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p> : null}
     {error ? <p role="alert" className="border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <SummaryCard label="Loại thuốc trong kho" value={String(items.length)} detail={`${filtered.length} loại phù hợp bộ lọc`} />
-      <SummaryCard label="Tổng số lượng" value={totalQuantity.toLocaleString("vi-VN")} detail="Tổng đơn vị thuốc đang quản lý" />
-      <SummaryCard label="Cần chú ý" value={String(warningCount)} detail="Thuốc dưới ngưỡng hoặc đã hết" tone={warningCount ? "amber" : "green"} />
-      <SummaryCard label="Giá trị tồn kho" value={money.format(totalValue)} detail="Tính theo đơn giá danh mục" />
-    </div>
+    <MetricGrid>
+      <MetricCard label="Loại thuốc trong kho" value={String(items.length)} detail={`${filtered.length} loại phù hợp bộ lọc`} icon={<Boxes className="size-5" />} />
+      <MetricCard label="Tổng số lượng" value={totalQuantity.toLocaleString("vi-VN")} detail="Tổng đơn vị thuốc đang quản lý" icon={<ClipboardCheck className="size-5" />} />
+      <MetricCard label="Cần chú ý" value={String(warningCount)} detail="Thuốc dưới ngưỡng hoặc đã hết" icon={<AlertTriangle className="size-5" />} tone="amber" />
+      <MetricCard label="Giá trị tồn kho" value={money.format(totalValue)} detail="Tính theo đơn giá danh mục" icon={<CircleDollarSign className="size-5" />} tone="green" />
+    </MetricGrid>
     {exporting ? <PortalSection title={`Tạo phiếu xuất · ${exporting.medicineName}`} description="Phiếu sẽ ở trạng thái chờ xác nhận và chưa trừ tồn kho."><form onSubmit={(event) => void createExport(event)} className="grid gap-4 p-5 md:grid-cols-3"><Field label="Thuốc"><Input value={exporting.medicineName} disabled /></Field><Field label="Tồn hiện tại"><Input value={`${exporting.quantity} ${getMedicineUnitLabel(exporting.unit)}`} disabled /></Field><Field label="Số lượng xuất *"><Input type="number" min={1} max={exporting.quantity} required value={quantity} onChange={(event) => setQuantity(Number(event.target.value))} /></Field><div className="space-y-2 md:col-span-3"><Label>Ghi chú phiếu</Label><Textarea value={note} maxLength={1000} rows={3} placeholder="Bộ phận nhận, mục đích xuất, người nhận..." onChange={(event) => setNote(event.target.value)} /></div><div className="flex flex-wrap gap-2 border-t pt-4 md:col-span-3"><Button type="button" variant="outline" disabled={busy} onClick={() => setExporting(null)}>Đóng</Button><Button type="submit" disabled={busy || quantity < 1 || quantity > exporting.quantity}><ArrowUpFromLine />{busy ? "Đang lưu..." : "Lưu phiếu chờ duyệt"}</Button><p className="self-center text-sm text-muted-foreground">Tồn dự kiến sau xác nhận: <strong className="text-foreground">{exporting.quantity - quantity}</strong></p></div></form></PortalSection> : null}
     {selectedItem ? <PortalSection title={selectedItem.medicineName} description="Chi tiết tồn kho tại bệnh viện" action={<Button type="button" size="icon-sm" variant="ghost" aria-label="Đóng chi tiết" onClick={() => setSelectedItem(null)}>×</Button>}><div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4"><InventoryDetail label="Đơn vị" value={getMedicineUnitLabel(selectedItem.unit)} /><InventoryDetail label="Tồn hiện tại" value={selectedItem.quantity.toLocaleString("vi-VN")} /><InventoryDetail label="Ngưỡng tối thiểu" value={selectedItem.minimumQuantity.toLocaleString("vi-VN")} /><InventoryDetail label="Đơn giá" value={money.format(selectedItem.price)} /><InventoryDetail label="Giá trị tồn" value={money.format(selectedItem.quantity * selectedItem.price)} /><InventoryDetail label="Cập nhật gần nhất" value={dateTime.format(new Date(selectedItem.updatedAt))} /><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Mức tồn</p><div className="mt-2"><InventoryPill item={selectedItem} /></div></div></div></PortalSection> : null}
     <PortalSection title="Danh sách tồn kho" description={`${filtered.length} / ${items.length} loại thuốc`}>
-      <div className="grid gap-3 border-b bg-[#fbfdfe] p-4 md:grid-cols-2 xl:grid-cols-5">
-        <label className="relative xl:col-span-2"><span className="sr-only">Tìm thuốc</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Tìm theo tên thuốc..." className="pl-9" /></label>
-        <FilterSelect label="Đơn vị" value={unitFilter} onChange={(value) => { setUnitFilter(value); setPage(1); }} options={[{ value: "all", label: "Tất cả đơn vị" }, ...unitOptions.map((unit) => ({ value: unit, label: getMedicineUnitLabel(unit) }))]} />
-        <FilterSelect label="Mức tồn" value={stockFilter} onChange={(value) => { setStockFilter(value); setPage(1); }} options={[{ value: "all", label: "Tất cả mức tồn" }, { value: "healthy", label: "Ổn định" }, { value: "low", label: "Dưới ngưỡng" }, { value: "out", label: "Hết hàng" }]} />
-        <FilterSelect label="Sắp xếp" value={sort} onChange={(value) => { setSort(value); setPage(1); }} options={[{ value: "name", label: "Tên thuốc A → Z" }, { value: "quantity-desc", label: "Số lượng cao → thấp" }, { value: "quantity-asc", label: "Số lượng thấp → cao" }, { value: "value-desc", label: "Giá trị cao → thấp" }, { value: "price-desc", label: "Đơn giá cao → thấp" }, { value: "updated", label: "Mới cập nhật" }]} />
-      </div>
+      <form onSubmit={applyFilters} className="space-y-3 border-b bg-[#fbfdfe] p-4">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+          <label className="relative xl:col-span-2"><span className="sr-only">Tìm thuốc</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên thuốc..." className="pl-9" /></label>
+          <FilterSelect label="Đơn vị" value={unitFilter} onChange={setUnitFilter} options={[{ value: "all", label: "Tất cả đơn vị" }, ...unitOptions.map((unit) => ({ value: unit, label: getMedicineUnitLabel(unit) }))]} />
+          <FilterSelect label="Mức tồn" value={stockFilter} onChange={setStockFilter} options={[{ value: "all", label: "Tất cả mức tồn" }, { value: "healthy", label: "Ổn định" }, { value: "low", label: "Dưới ngưỡng" }, { value: "out", label: "Hết hàng" }]} />
+          <FilterSelect label="Sắp xếp" value={sort} onChange={setSort} options={[{ value: "name", label: "Tên thuốc A → Z" }, { value: "quantity-desc", label: "Số lượng cao → thấp" }, { value: "quantity-asc", label: "Số lượng thấp → cao" }, { value: "value-desc", label: "Giá trị cao → thấp" }, { value: "price-desc", label: "Đơn giá cao → thấp" }, { value: "updated", label: "Mới cập nhật" }]} />
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button type="button" variant="outline" className="h-10" onClick={resetFilters}>Đặt lại</Button>
+          <Button type="submit" className="h-10">Lọc</Button>
+        </div>
+      </form>
       {rows.length ? <><PortalTable caption="Tồn kho thuốc" columns={["Thuốc", "Đơn vị", "Số lượng", "Tối thiểu", "Đơn giá", "Giá trị tồn", "Mức tồn", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} totalItems={filtered.length} onPageChange={setPage} /></> : <Empty />}
     </PortalSection>
   </div>;
