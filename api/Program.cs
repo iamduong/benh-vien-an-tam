@@ -53,6 +53,7 @@ builder.Services.AddScoped<PasswordHasher>();
 builder.Services.AddScoped<Jwt>();
 builder.Services.AddScoped<Sepay>();
 builder.Services.AddScoped<Cloud>();
+builder.Services.AddScoped<Insurance>();
 
 // Application services
 builder.Services.AddScoped<AuthService>();
@@ -68,6 +69,7 @@ builder.Services.AddScoped<PatientService>();
 builder.Services.AddScoped<AvailableMedicineService>();
 builder.Services.AddScoped<DoctorProfileService>();
 builder.Services.AddScoped<PrescriptionService>();
+builder.Services.AddScoped<PatientPrescriptionService>();
 builder.Services.AddScoped<DoctorAppointmentService>();
 builder.Services.AddScoped<ClinicalExaminationService>();
 builder.Services.AddScoped<PrescriptionManagementService>();
@@ -164,6 +166,7 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+app.UseMiddleware<ExceptionHandler>();
 
 // API documentation
 if (app.Environment.IsDevelopment())

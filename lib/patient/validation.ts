@@ -38,6 +38,10 @@ export function validatePatientProfile(
     errors.email = "Nhập địa chỉ email hợp lệ.";
   }
 
+  if (values.medicalCode.trim().length > 4096) {
+    errors.medicalCode = "Dữ liệu mã bảo hiểm y tế tối đa 4096 ký tự.";
+  }
+
   const avatar = values.avatar.trim();
   if (avatar.length > 500) {
     errors.avatar = "URL ảnh đại diện tối đa 500 ký tự.";
