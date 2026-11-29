@@ -27,9 +27,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { HospitalWorkingScreen } from "@/components/internal/trang-tong/working-hours-screens";
 import { DoctorShiftAssignmentScreen } from "@/components/internal/trang-tong/doctor-shift-assignment-screen";
-import { HospitalReviewsScreen as HospitalReviewsManagementScreen } from "@/components/internal/trang-tong/hospital-reviews-screen";
+import { HospitalReviewsScreen } from "@/components/internal/trang-tong/hospital-reviews-screen";
 import { BranchAppointmentsScreen } from "@/components/internal/trang-tong/branch-appointments-screen";
-import { RealInventoryScreen } from "@/components/internal/trang-tong/warehouse-management-screens";
+import { InventoryListScreen } from "@/components/internal/trang-tong/warehouse-management";
 import { markdownToPlainText } from "@/lib/format";
 import {
   hospitalService,
@@ -63,8 +63,8 @@ export function BranchScreens({ slug }: { slug: string }) {
     case "nhan-su": return <StaffAccountsScreen />;
     case "lich-hen": return <HospitalAppointmentsScreen />;
     case "don-thuoc": return <HospitalPrescriptionsScreen />;
-    case "kho-thuoc": return <RealInventoryScreen />;
-    case "danh-gia": return <HospitalReviewsManagementScreen />;
+    case "kho-thuoc": return <InventoryListScreen />;
+    case "danh-gia": return <HospitalReviewsScreen />;
     case "bao-cao": return <HospitalReportsScreen />;
     case "nhat-ky": return <HospitalAuditScreen />;
     case "gio-lam-viec-benh-vien": return <HospitalWorkingScreen view="booking-hours" />;

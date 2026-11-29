@@ -11,6 +11,20 @@ import { compareTickets, Empty, FilterSelect, printTicket, SummaryCard, TicketDe
 
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+type MovementFilters = {
+  query: string;
+  status: string;
+  provider: string;
+  medicine: string;
+  sort: string;
+};
+const initialFilters: MovementFilters = {
+  query: "",
+  status: "all",
+  provider: "all",
+  medicine: "all",
+  sort: "newest",
+};
 
 export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
   const isImport = kind === "imports";
@@ -31,23 +45,24 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
   const [providerFilter, setProviderFilter] = useState("all");
   const [medicineFilter, setMedicineFilter] = useState("all");
   const [sort, setSort] = useState("newest");
+  const [appliedFilters, setAppliedFilters] = useState<MovementFilters>(initialFilters);
   const [page, setPage] = useState(1);
 
   const load = useCallback(async (signal?: AbortSignal) => { const [ticketResponse, optionResponse, inventoryResponse] = await Promise.all([isImport ? warehouseService.getImports(signal) : warehouseService.getExports(signal), warehouseService.getOptions(signal), warehouseService.getInventory(signal)]); setTickets(ticketResponse.data); setOptions(optionResponse.data); setInventory(inventoryResponse.data); }, [isImport]);
   useEffect(() => { const controller = new AbortController(); void Promise.resolve().then(() => load(controller.signal)); return () => controller.abort(); }, [load]);
 
   const filteredTickets = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase("vi");
+    const normalizedQuery = appliedFilters.query.toLocaleLowerCase("vi");
     return tickets
       .filter((ticket) => {
         const searchable = `${ticket.uuid} ${ticket.providerName ?? ""} ${ticket.note} ${ticket.details.map((item) => item.medicineName).join(" ")}`.toLocaleLowerCase("vi");
         return (!normalizedQuery || searchable.includes(normalizedQuery)) &&
-          (statusFilter === "all" || ticket.status === statusFilter) &&
-          (providerFilter === "all" || ticket.providerUuid === providerFilter) &&
-          (medicineFilter === "all" || ticket.details.some((item) => item.medicineUuid === medicineFilter));
+          (appliedFilters.status === "all" || ticket.status === appliedFilters.status) &&
+          (appliedFilters.provider === "all" || ticket.providerUuid === appliedFilters.provider) &&
+          (appliedFilters.medicine === "all" || ticket.details.some((item) => item.medicineUuid === appliedFilters.medicine));
       })
-      .sort((left, right) => compareTickets(left, right, sort));
-  }, [medicineFilter, providerFilter, query, sort, statusFilter, tickets]);
+      .sort((left, right) => compareTickets(left, right, appliedFilters.sort));
+  }, [appliedFilters, tickets]);
   const totalPages = Math.max(1, Math.ceil(filteredTickets.length / INTERNAL_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginatedTickets = filteredTickets.slice((safePage - 1) * INTERNAL_PAGE_SIZE, safePage * INTERNAL_PAGE_SIZE);
@@ -60,6 +75,18 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
     setProviderUuid("");
     setNote("");
     setLines([]);
+  }
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setAppliedFilters({
+      query: query.trim(),
+      status: statusFilter,
+      provider: providerFilter,
+      medicine: medicineFilter,
+      sort,
+    });
   }
 
   function startCreate() {
@@ -163,14 +190,17 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
     {showForm ? <TicketForm key={editingUuid ?? "new"} isImport={isImport} editing={Boolean(editingUuid)} busy={busy} options={options} inventory={inventory} providerUuid={providerUuid} setProviderUuid={setProviderUuid} note={note} setNote={setNote} lines={lines} setLines={setLines} onCancel={resetForm} onSubmit={saveTicket} /> : null}
     {selectedTicket ? <TicketDetail ticket={selectedTicket} isImport={isImport} onClose={() => setSelectedTicket(null)} onPrint={() => printTicket(selectedTicket, isImport)} onEdit={selectedTicket.status === "Pending" ? () => startEdit(selectedTicket) : undefined} /> : null}
     <PortalSection title={`Danh sách phiếu ${isImport ? "nhập" : "xuất"}`} description={`${filteredTickets.length} / ${tickets.length} phiếu`}>
-      <div className="grid gap-3 border-b bg-[#fbfdfe] p-4 md:grid-cols-2 xl:grid-cols-6">
-        <label className="relative xl:col-span-2"><span className="sr-only">Tìm phiếu</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Mã phiếu, tên thuốc, nhà cung cấp..." className="pl-9" /></label>
-        <FilterSelect label="Trạng thái" value={statusFilter} onChange={(value) => { setStatusFilter(value); setPage(1); }} options={[{ value: "all", label: "Tất cả trạng thái" }, { value: "Pending", label: "Chờ xác nhận" }, { value: "Confirmed", label: "Đã xác nhận" }, { value: "Cancelled", label: "Đã hủy" }]} />
-        {isImport ? <FilterSelect label="Nhà cung cấp" value={providerFilter} onChange={(value) => { setProviderFilter(value); setPage(1); }} options={[{ value: "all", label: "Tất cả nhà cung cấp" }, ...options.providers.map((item) => ({ value: item.uuid, label: item.name }))]} /> : null}
-        <FilterSelect label="Thuốc" value={medicineFilter} onChange={(value) => { setMedicineFilter(value); setPage(1); }} options={[{ value: "all", label: "Tất cả thuốc" }, ...options.medicines.map((item) => ({ value: item.uuid, label: item.name }))]} />
-        <FilterSelect label="Sắp xếp" value={sort} onChange={setSort} options={[{ value: "newest", label: "Mới nhất" }, { value: "oldest", label: "Cũ nhất" }, { value: "total-desc", label: "Giá trị cao → thấp" }, { value: "total-asc", label: "Giá trị thấp → cao" }, { value: "medicine", label: "Tên thuốc A → Z" }, ...(isImport ? [{ value: "provider", label: "Nhà cung cấp A → Z" }] : []), { value: "status", label: "Trạng thái" }]} />
-      </div>
-      {rows.length ? <><PortalTable caption="Phiếu kho" columns={["Mã phiếu", isImport ? "Nhà cung cấp" : "Xuất từ", "Mặt hàng", "Tổng giá trị", "Trạng thái", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} totalItems={filteredTickets.length} onPageChange={setPage} /></> : <Empty />}
+      <form onSubmit={applyFilters} className="flex flex-col gap-3 border-b bg-[#fbfdfe] p-4 xl:flex-row xl:items-end">
+        <div className="grid min-w-0 flex-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(16rem,1fr)_12rem_14rem_14rem]">
+          <label className="relative"><span className="sr-only">Tìm phiếu</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Mã phiếu, tên thuốc, nhà cung cấp..." className="pl-9" /></label>
+          <FilterSelect label="Trạng thái" value={statusFilter} onChange={setStatusFilter} options={[{ value: "all", label: "Tất cả trạng thái" }, { value: "Pending", label: "Chờ xác nhận" }, { value: "Confirmed", label: "Đã xác nhận" }, { value: "Cancelled", label: "Đã hủy" }]} />
+          {isImport ? <FilterSelect label="Nhà cung cấp" value={providerFilter} onChange={setProviderFilter} options={[{ value: "all", label: "Tất cả nhà cung cấp" }, ...options.providers.map((item) => ({ value: item.uuid, label: item.name }))]} /> : null}
+          <FilterSelect label="Thuốc" value={medicineFilter} onChange={setMedicineFilter} options={[{ value: "all", label: "Tất cả thuốc" }, ...options.medicines.map((item) => ({ value: item.uuid, label: item.name }))]} />
+          {!isImport ? <FilterSelect label="Sắp xếp" value={sort} onChange={setSort} options={[{ value: "newest", label: "Mới nhất" }, { value: "oldest", label: "Cũ nhất" }, { value: "total-desc", label: "Giá trị cao → thấp" }, { value: "total-asc", label: "Giá trị thấp → cao" }, { value: "medicine", label: "Tên thuốc A → Z" }, { value: "status", label: "Trạng thái" }]} /> : null}
+        </div>
+        <Button type="submit" className="h-10 self-end xl:ml-auto">Lọc</Button>
+      </form>
+      {rows.length ? <><PortalTable caption="Phiếu kho" columns={["Mã phiếu", isImport ? "Nhà cung cấp" : "Xuất từ", "Mặt hàng", "Tổng giá trị", "Trạng thái", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} totalItems={filteredTickets.length} onPageChange={setPage} alwaysVisible /></> : <Empty />}
     </PortalSection>
   </div>;
 }
