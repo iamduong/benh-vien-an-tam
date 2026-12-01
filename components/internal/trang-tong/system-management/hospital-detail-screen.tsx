@@ -12,6 +12,7 @@ import {
   StatusPill,
 } from "@/components/internal/portal-ui";
 import { SafeMarkdown } from "@/components/shared/safe-markdown";
+import { useToast } from "@/components/toast/toast-context";
 import { buttonVariants } from "@/components/ui/button";
 import {
   adminHospitalService,
@@ -26,6 +27,7 @@ const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
 });
 
 export function HospitalDetailScreen({ hospitalUuid }: { hospitalUuid: string }) {
+  const { error: showError } = useToast();
   const [hospital, setHospital] = useState<AdminHospitalItem | null>(null);
   const [error, setError] = useState("");
 
@@ -40,11 +42,13 @@ export function HospitalDetailScreen({ hospitalUuid }: { hospitalUuid: string })
       .catch((loadError) => {
         if (controller.signal.aborted) return;
         console.error("Không thể tải cơ sở y tế:", loadError);
-        setError("Không thể tải thông tin cơ sở y tế.");
+        const message = "Không thể tải thông tin cơ sở y tế";
+        setError(message);
+        showError(message);
       });
 
     return () => controller.abort();
-  }, [hospitalUuid]);
+  }, [hospitalUuid, showError]);
 
   if (error) return <div className="p-8 text-center text-destructive">{error}</div>;
   if (!hospital) return <div className="p-8 text-center text-muted-foreground">Đang tải...</div>;

@@ -28,7 +28,7 @@ public class AvailableMedicineService
 
         var doctorProfile = await _dbContext.DoctorProfiles
             .AsNoTracking()
-            .FirstOrDefaultAsync(d => d.AccountUuid == accountUuid);
+            .FirstOrDefaultAsync(d => d.AccountUuid == accountUuid && d.DeletedAt == null);
 
         return doctorProfile?.HospitalUuid;
     }

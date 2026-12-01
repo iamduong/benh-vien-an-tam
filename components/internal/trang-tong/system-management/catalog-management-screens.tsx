@@ -29,6 +29,7 @@ import {
   StatusPill,
 } from "@/components/internal/portal-ui";
 import { SafeMarkdown } from "@/components/shared/safe-markdown";
+import { useToast } from "@/components/toast/toast-context";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -103,6 +104,7 @@ type CatalogConfig<T extends ManagedRecord> = {
 
 const dateFormatter = new Intl.DateTimeFormat("vi-VN");
 const moneyFormatter = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
+const defaultFilters = { query: "", status: "all", visibility: "current" };
 
 function isDeleted(item: ManagedRecord) {
   return item.deletedAt.getTime() > 0;
@@ -118,10 +120,10 @@ function RecordStatus({ item }: { item: ManagedRecord }) {
 }
 
 function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: CatalogConfig<T> }) {
+  const { success, error: showError } = useToast();
   const [items, setItems] = useState<T[]>(() => config.initialItems.map((item) => ({ ...item })));
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
-  const [visibility, setVisibility] = useState("current");
+  const [filterDraft, setFilterDraft] = useState(defaultFilters);
+  const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [draft, setDraft] = useState<T | null>(null);
@@ -129,6 +131,7 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
 
+  const { query, status, visibility } = filters;
   const normalizedQuery = query.trim().toLocaleLowerCase("vi");
   const filteredItems = items.filter((item) => {
     const matchesQuery = !normalizedQuery || config.searchText(item).toLocaleLowerCase("vi").includes(normalizedQuery);
@@ -178,13 +181,12 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
       setDraft(null);
       setDraftMode(null);
       config.onFormClose?.();
+      success(`Đã ${isCreating ? "thêm" : "cập nhật"} ${config.singular}`, savedItem.name);
     } catch (error) {
       console.error("Không thể lưu bản ghi:", error);
-      setMutationError(
-        draftMode === "create"
-          ? `Không thể thêm ${config.singular}. Vui lòng thử lại.`
-          : "Không thể lưu thay đổi. Vui lòng thử lại.",
-      );
+      const title = `Không thể ${draftMode === "create" ? "thêm" : "cập nhật"} ${config.singular}`;
+      setMutationError(`${title}. Vui lòng thử lại.`);
+      showError(title, "Vui lòng thử lại.");
     } finally {
       setIsSubmitting(false);
     }
@@ -202,10 +204,8 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
     setIsSubmitting(true);
 
     try {
-      // Gọi handleDeleteHospital được truyền từ bên ngoài
       await config.onDelete(item);
 
-      // Cập nhật giao diện sau khi API thành công
       setItems((current) =>
         current.map((candidate) =>
           candidate.uuid === item.uuid
@@ -217,9 +217,10 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
             : candidate,
         ),
       );
+      success(`Đã xóa ${config.singular}`, item.name);
     } catch (error) {
       console.error("Xóa thất bại:", error);
-      setMutationError(`Không thể xóa ${config.singular}.`);
+      showError(`Không thể xóa ${config.singular}`, item.name);
     } finally {
       setIsSubmitting(false);
     }
@@ -244,10 +245,10 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
           ? { ...candidate, deletedAt: new Date(0), updatedAt: new Date() }
           : candidate,
       ));
-
+      success(`Đã khôi phục ${config.singular}`, item.name);
     } catch (error) {
       console.error("Khôi phục thất bại:", error);
-      setMutationError(`Không thể khôi phục ${config.singular}.`);
+      showError(`Không thể khôi phục ${config.singular}`, item.name);
     } finally {
       setIsSubmitting(false);
     }
@@ -314,23 +315,40 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
       </MetricGrid>
 
       <PortalSection title={`Danh sách ${config.title.toLocaleLowerCase("vi")}`} description={`${filteredItems.length} kết quả theo bộ lọc hiện tại`}>
-        <div className="grid gap-3 border-b bg-[#fbfdfe] p-4 lg:grid-cols-[minmax(16rem,1fr)_12rem_12rem]">
-          <label className="relative">
+        <form
+          className="flex flex-col gap-3 border-b bg-[#fbfdfe] p-4 sm:flex-row sm:flex-wrap"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFilters(filterDraft);
+            setPage(1);
+          }}
+          onReset={(event) => {
+            event.preventDefault();
+            setFilterDraft(defaultFilters);
+            setFilters(defaultFilters);
+            setPage(1);
+          }}
+        >
+          <label className="relative min-w-0 flex-1 sm:min-w-56">
             <span className="sr-only">Tìm kiếm</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder={`Tìm ${config.title.toLocaleLowerCase("vi")}...`} className="pl-9" />
+            <Input value={filterDraft.query} onChange={(event) => setFilterDraft({ ...filterDraft, query: event.target.value })} placeholder={`Tìm ${config.title.toLocaleLowerCase("vi")}...`} className="h-10 pl-9" />
           </label>
-          <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className="h-10 rounded-md border bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" aria-label="Lọc trạng thái">
+          <select value={filterDraft.status} onChange={(event) => setFilterDraft({ ...filterDraft, status: event.target.value })} className="h-10 rounded-md border bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" aria-label="Lọc trạng thái">
             <option value="all">Tất cả trạng thái</option>
             <option value={BaseStatus.Active}>Hoạt động</option>
             <option value={BaseStatus.InActive}>Tạm ngưng</option>
           </select>
-          <select value={visibility} onChange={(event) => { setVisibility(event.target.value); setPage(1); }} className="h-10 rounded-md border bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" aria-label="Lọc trạng thái xóa">
+          <select value={filterDraft.visibility} onChange={(event) => setFilterDraft({ ...filterDraft, visibility: event.target.value })} className="h-10 rounded-md border bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" aria-label="Lọc trạng thái xóa">
             <option value="current">Bản ghi hiện hành</option>
             <option value="deleted">Đã xóa</option>
             <option value="all">Tất cả bản ghi</option>
           </select>
-        </div>
+          <div className="flex gap-2">
+            <Button type="submit" className="h-10">Lọc</Button>
+            <Button type="reset" variant="outline" className="h-10">Đặt lại</Button>
+          </div>
+        </form>
         {rows.length ? (
           <>
             <PortalTable caption={`Danh sách ${config.title.toLocaleLowerCase("vi")}`} columns={[...config.columns, "Trạng thái", "Thao tác"]} rows={rows} />
@@ -457,6 +475,7 @@ function mapToHospital(item: AdminHospitalItem): Hospital {
 }
 
 export function HospitalsManagementScreen() {
+  const { error: showError } = useToast();
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -477,7 +496,9 @@ export function HospitalsManagementScreen() {
         if (!active) return;
 
         console.error("Lỗi khi tải danh sách cơ sở y tế:", err);
-        setError("Không tải được danh sách cơ sở y tế");
+        const message = "Không tải được danh sách cơ sở y tế";
+        setError(message);
+        showError(message);
       })
       .finally(() => {
         if (active) {
@@ -489,7 +510,7 @@ export function HospitalsManagementScreen() {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [showError]);
 
   async function handleDeleteHospital(hospital: Hospital): Promise<void> {
     await adminHospitalService.delete(hospital.uuid);
@@ -623,6 +644,7 @@ function IconTemplatePicker({
 }
 
 export function DepartmentsManagementScreen() {
+  const { error: showError } = useToast();
   const [departments, setDepartments] = useState<Department[]>([]);
   const [iconTemplates, setIconTemplates] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -644,7 +666,9 @@ export function DepartmentsManagementScreen() {
       .catch((requestError) => {
         if (!active) return;
         console.error("Lỗi khi tải danh sách chuyên khoa:", requestError);
-        setError("Không tải được danh sách chuyên khoa");
+        const message = "Không tải được danh sách chuyên khoa";
+        setError(message);
+        showError(message);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -654,7 +678,7 @@ export function DepartmentsManagementScreen() {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [showError]);
 
   async function saveDepartment(item: Department) {
     const response = await adminDepartmentService.update(item.uuid, mapToDepartmentRequest(item));
@@ -697,6 +721,7 @@ export function DepartmentsManagementScreen() {
 }
 
 export function MedicalServicesManagementScreen() {
+  const { error: showError } = useToast();
   const [services, setServices] = useState<MedicalService[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -712,7 +737,9 @@ export function MedicalServicesManagementScreen() {
       .catch((requestError) => {
         if (!active) return;
         console.error("Lỗi khi tải danh mục dịch vụ y tế:", requestError);
-        setError("Không tải được danh mục dịch vụ y tế");
+        const message = "Không tải được danh mục dịch vụ y tế";
+        setError(message);
+        showError(message);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -722,7 +749,7 @@ export function MedicalServicesManagementScreen() {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [showError]);
 
   async function saveService(item: MedicalService) {
     return mapToMedicalService(
@@ -862,6 +889,7 @@ function createEmptyMedicine(): Medicine {
 }
 
 export function MedicinesManagementScreen() {
+  const { error: showError } = useToast();
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -878,7 +906,9 @@ export function MedicinesManagementScreen() {
       .catch((requestError) => {
         if (!active) return;
         console.error("Lỗi khi tải danh mục thuốc:", requestError);
-        setError("Không tải được danh mục thuốc");
+        const message = "Không tải được danh mục thuốc";
+        setError(message);
+        showError(message);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -888,7 +918,7 @@ export function MedicinesManagementScreen() {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [showError]);
 
   async function saveMedicine(item: Medicine) {
     const response = await adminMedicineService.update(item.uuid, mapToMedicineRequest(item));
