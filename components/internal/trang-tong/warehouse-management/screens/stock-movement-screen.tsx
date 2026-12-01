@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, Eye, FileDown, Pencil, Search, ClipboardList, ClipboardCheck, CircleDollarSign, ClipboardX } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Check, Eye, FileDown, Pencil, Search, ClipboardList, ClipboardCheck, CircleDollarSign, ClipboardX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { MetricCard, MetricGrid, INTERNAL_PAGE_SIZE, PortalPageHeader, PortalPagination, PortalSection, PortalTable, StatusPill } from "@/components/internal/portal-ui";
+import { useToast } from "@/components/toast/toast-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { warehouseService, type WarehouseInventory, type WarehouseOptions, type WarehouseTicket } from "@/lib/services/warehouse/WarehouseService";
-import { compareTickets, Empty, FilterSelect, printTicket, SummaryCard, TicketDetail, TicketForm, ticketCode, ticketTotal, type DraftLine } from "../warehouse-ticket-ui";
+import { compareTickets, Empty, FilterSelect, printTicket, TicketDetail, TicketForm, ticketCode, ticketTotal, type DraftLine } from "../warehouse-ticket-ui";
 
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
@@ -46,6 +47,7 @@ function parseFilterDate(value: string): Date | null {
 
 export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
   const isImport = kind === "imports";
+  const { success, error: showError } = useToast();
   const [tickets, setTickets] = useState<WarehouseTicket[]>([]);
   const [options, setOptions] = useState<WarehouseOptions>({ medicines: [], providers: [] });
   const [inventory, setInventory] = useState<WarehouseInventory[]>([]);
@@ -55,8 +57,6 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
   const [providerUuid, setProviderUuid] = useState("");
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([]);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -165,7 +165,6 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
     setNote("");
     setLines([]);
     setShowForm(true);
-    setError("");
   }
 
   function startEdit(ticket: WarehouseTicket) {
@@ -176,7 +175,6 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
     setLines(ticket.details.map((item) => ({ medicineUuid: item.medicineUuid, quantity: item.quantity, price: item.price })));
     setShowForm(true);
     setSelectedTicket(null);
-    setError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -184,20 +182,18 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
     event.preventDefault();
     if (!lines.length) return;
     if (lines.some((line) => !Number.isInteger(line.quantity) || line.quantity < 1 || !Number.isFinite(line.price) || line.price < 0)) {
-      setError("Vui lòng nhập số lượng (tối thiểu 1) và đơn giá hợp lệ cho tất cả thuốc.");
+      showError("Dữ liệu phiếu chưa hợp lệ", "Vui lòng nhập số lượng (tối thiểu 1) và đơn giá hợp lệ cho tất cả thuốc.");
       return;
     }
     if (new Set(lines.map((line) => line.medicineUuid)).size !== lines.length) {
-      setError("Không được thêm trùng thuốc trong cùng một phiếu.");
+      showError("Dữ liệu phiếu chưa hợp lệ", "Không được thêm trùng thuốc trong cùng một phiếu.");
       return;
     }
     if (!isImport && lines.some((line) => line.quantity > (inventory.find((stock) => stock.medicineUuid === line.medicineUuid)?.quantity ?? 0))) {
-      setError("Số lượng xuất không được vượt quá tồn kho hiện tại.");
+      showError("Số lượng xuất không hợp lệ", "Số lượng xuất không được vượt quá tồn kho hiện tại.");
       return;
     }
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       if (isImport) {
         const payload = { providerUuid: providerUuid || options.providers[0]?.uuid || "", note, details: lines };
@@ -209,10 +205,13 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
         else await warehouseService.createExport(payload);
       }
       await load();
-      setMessage(editingUuid ? `Đã cập nhật phiếu ${isImport ? "nhập" : "xuất"} đang chờ xác nhận.` : `Đã tạo phiếu ${isImport ? "nhập" : "xuất"} ở trạng thái chờ xác nhận.`);
+      success(
+        editingUuid ? "Cập nhật phiếu thành công" : "Tạo phiếu thành công",
+        editingUuid ? `Đã cập nhật phiếu ${isImport ? "nhập" : "xuất"} đang chờ xác nhận.` : `Đã tạo phiếu ${isImport ? "nhập" : "xuất"} ở trạng thái chờ xác nhận.`,
+      );
       resetForm();
     } catch {
-      setError("Không thể lưu phiếu. Vui lòng kiểm tra dữ liệu và thử lại.");
+      showError("Không thể lưu phiếu", "Vui lòng kiểm tra dữ liệu và thử lại.");
     } finally {
       setBusy(false);
     }
@@ -221,14 +220,34 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
   async function cancelTicket(ticket: WarehouseTicket) {
     if (!window.confirm(`Hủy phiếu ${ticketCode(ticket, isImport)}? Thao tác này không thể hoàn tác.`)) return;
     setBusy(true);
-    setError("");
     try {
       await warehouseService.cancel(kind, ticket.uuid);
       await load();
       setSelectedTicket(null);
-      setMessage("Đã hủy phiếu đang chờ.");
+      success("Hủy phiếu thành công", "Đã hủy phiếu đang chờ.");
     } catch {
-      setError("Không thể xử lý phiếu. Dữ liệu có thể đã được thay đổi, vui lòng tải lại.");
+      showError("Không thể hủy phiếu", "Dữ liệu có thể đã được thay đổi, vui lòng tải lại.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmTicket(ticket: WarehouseTicket) {
+    const inventoryAction = isImport ? "cộng số lượng vào tồn kho" : "trừ số lượng khỏi tồn kho";
+    if (!window.confirm(`Duyệt phiếu ${ticketCode(ticket, isImport)}? Thao tác này sẽ ${inventoryAction} và không thể hoàn tác.`)) return;
+    setBusy(true);
+    try {
+      await warehouseService.confirm(kind, ticket.uuid);
+      await load();
+      setSelectedTicket(null);
+      success("Duyệt phiếu thành công", `Đã duyệt phiếu ${isImport ? "nhập" : "xuất"} và cập nhật tồn kho.`);
+    } catch {
+      showError(
+        `Không thể duyệt phiếu ${isImport ? "nhập" : "xuất"}`,
+        isImport
+          ? "Dữ liệu có thể đã được thay đổi, vui lòng tải lại."
+          : "Vui lòng kiểm tra số lượng tồn kho và thử lại.",
+      );
     } finally {
       setBusy(false);
     }
@@ -244,23 +263,22 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
       <Button type="button" size="icon-sm" variant="ghost" aria-label="Xem chi tiết" title="Xem chi tiết" onClick={() => setSelectedTicket(ticket)}><Eye /></Button>
       {ticket.status === "Pending" ? <Button type="button" size="icon-sm" variant="ghost" aria-label="Chỉnh sửa phiếu" title="Chỉnh sửa phiếu" disabled={busy} onClick={() => startEdit(ticket)}><Pencil /></Button> : null}
       <Button type="button" size="icon-sm" variant="ghost" aria-label="Xuất file PDF" title="Xuất file PDF" onClick={() => printTicket(ticket, isImport)}><FileDown /></Button>
-      {ticket.status === "Pending" ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void cancelTicket(ticket)}>Hủy phiếu</Button> : null}
+      {ticket.status === "Pending" ? <Button type="button" size="sm" disabled={busy} onClick={() => void confirmTicket(ticket)}><Check />Duyệt</Button> : null}
+      {ticket.status === "Pending" ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void cancelTicket(ticket)}>Hủy</Button> : null}
     </div>,
   ]);
 
   return <div className="space-y-6">
-    <PortalPageHeader eyebrow="Nghiệp vụ kho" title={isImport ? "Nhập hàng" : "Xuất hàng"} description={isImport ? "Tạo và quản lý phiếu nhập thuốc. Phiếu đang chờ có thể xem, chỉnh sửa, xuất PDF hoặc hủy." : "Tạo và quản lý phiếu xuất thuốc. Phiếu đang chờ có thể xem, chỉnh sửa, xuất PDF hoặc hủy."} actions={<Button onClick={startCreate}>{isImport ? <ArrowDownToLine /> : <ArrowUpFromLine />}{isImport ? "Tạo phiếu nhập" : "Tạo phiếu xuất"}</Button>} />
-    {message ? <p role="status" className="border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{message}</p> : null}
-    {error ? <p role="alert" className="border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
+    <PortalPageHeader eyebrow="Nghiệp vụ kho" title={isImport ? "Nhập hàng" : "Xuất hàng"} description={isImport ? "Tạo và quản lý phiếu nhập thuốc. Phiếu đang chờ có thể chỉnh sửa, duyệt hoặc hủy." : "Tạo và quản lý phiếu xuất thuốc. Phiếu đang chờ có thể chỉnh sửa, duyệt hoặc hủy."} actions={<Button onClick={startCreate}>{isImport ? <ArrowDownToLine /> : <ArrowUpFromLine />}{isImport ? "Tạo phiếu nhập" : "Tạo phiếu xuất"}</Button>} />
     <MetricGrid >
       <MetricCard label="Tổng số phiếu" value={String(tickets.length)} detail={`${filteredTickets.length} phiếu phù hợp bộ lọc`} icon={<ClipboardList className="size-5" />} />
-      <MetricCard label="Chờ xác nhận" value={String(pendingCount)} detail="Có thể chỉnh sửa hoặc hủy" tone={pendingCount ? "amber" : "green"} icon={<ClipboardCheck className="size-5" />} />
+      <MetricCard label="Chờ xác nhận" value={String(pendingCount)} detail="Có thể chỉnh sửa, duyệt hoặc hủy" tone={pendingCount ? "amber" : "green"} icon={<ClipboardCheck className="size-5" />} />
       <MetricCard label="Hủy" value={String(canceledCount)} detail="Phiếu đã bị hủy" tone="red" icon={<ClipboardX className="size-5" />} />
       <MetricCard label="Giá trị đã xác nhận" value={money.format(confirmedValue)} detail="Đã được ghi nhận vào tồn kho" icon={<CircleDollarSign className="size-5" />} />
     </MetricGrid>
 
     {showForm ? <TicketForm key={editingUuid ?? "new"} isImport={isImport} editing={Boolean(editingUuid)} busy={busy} options={options} inventory={inventory} providerUuid={providerUuid} setProviderUuid={setProviderUuid} note={note} setNote={setNote} lines={lines} setLines={setLines} onCancel={resetForm} onSubmit={saveTicket} /> : null}
-    {selectedTicket ? <TicketDetail ticket={selectedTicket} isImport={isImport} onClose={() => setSelectedTicket(null)} onPrint={() => printTicket(selectedTicket, isImport)} onEdit={selectedTicket.status === "Pending" ? () => startEdit(selectedTicket) : undefined} /> : null}
+    {selectedTicket ? <TicketDetail ticket={selectedTicket} isImport={isImport} busy={busy} onClose={() => setSelectedTicket(null)} onPrint={() => printTicket(selectedTicket, isImport)} onEdit={selectedTicket.status === "Pending" ? () => startEdit(selectedTicket) : undefined} onConfirm={selectedTicket.status === "Pending" ? () => void confirmTicket(selectedTicket) : undefined} onCancelTicket={selectedTicket.status === "Pending" ? () => void cancelTicket(selectedTicket) : undefined} /> : null}
     <PortalSection title={`Danh sách phiếu ${isImport ? "nhập" : "xuất"}`} description={`${filteredTickets.length} / ${tickets.length} phiếu`}>
       <form onSubmit={applyFilters} noValidate className="space-y-3 border-b bg-[#fbfdfe] p-4">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 xl:items-end">

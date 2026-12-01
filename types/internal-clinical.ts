@@ -5,6 +5,8 @@ export type PrescriptionStatus = "Unpaid" | "Paid" | "Cancelled";
 export interface ClinicalAppointment {
     uuid: string;
     patientName: string;
+    patientPhone: string;
+    patientBirthdate: string | null;
     gender: "Male" | "Female" | "Other";
     medicalCode: string;
     note?: string;

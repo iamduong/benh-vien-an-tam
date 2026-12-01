@@ -302,7 +302,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
         < PortalPageHeader
 eyebrow = "Chi tiết ca khám"
 title = { item.patientName }
-description = {`Mã y tế ${item.medicalCode} · ${genderLabel(item.gender)} · Lịch được phân công trực tiếp cho bạn.`}
+description = "Lịch được phân công trực tiếp cho bạn."
 actions = {
     isCheckedIn?(
                         <>
@@ -328,8 +328,7 @@ actions = {
             <DetailGrid>
             <DetailItem label="Thời gian" value = {`${dateTime.time} · ${dateTime.date}`} />
                 < DetailItem label = "Phòng" value = { item.roomName } />
-                    <DetailItem label="Loại lịch" value = { item.typeLabel } />
-                        <DetailItem
+                    <DetailItem
                             label="Trạng thái"
 value = {
                                 < StatusPill tone = { statusTones[item.status] ?? "blue" } >
@@ -337,10 +336,19 @@ value = {
     </StatusPill>
                             }
                         />
-    < DetailItem label = "Ghi chú đặt lịch" value = { item.note || "Không có ghi chú" } />
-        <DetailItem label="UUID lịch" value = { item.uuid } />
+    <DetailItem label="UUID lịch" value = { item.uuid } />
             </DetailGrid>
             </PortalSection>
+
+    <PortalSection title="Thông tin bệnh nhân">
+        <DetailGrid>
+            <DetailItem label="Họ và tên" value={item.patientName} />
+            <DetailItem label="Giới tính" value={genderLabel(item.gender)} />
+            <DetailItem label="Số điện thoại" value={item.patientPhone || "Chưa cập nhật"} />
+            <DetailItem label="Ngày sinh" value={formatPatientBirthdate(item.patientBirthdate)} />
+            <DetailItem label="Ghi chú đặt lịch" value={item.note || "Không có ghi chú"} />
+        </DetailGrid>
+    </PortalSection>
 
 {/* 2. Dịch vụ khám được chỉ định */ }
 <PortalSection
@@ -750,6 +758,18 @@ function formatDateTime(value: Date) {
 
 function genderLabel(gender: ClinicalAppointment["gender"]) {
     return gender === "Male" ? "Nam" : gender === "Female" ? "Nữ" : "Khác";
+}
+
+function formatPatientBirthdate(value: string | null) {
+    if (!value) return "Chưa cập nhật";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "Chưa cập nhật";
+    return new Intl.DateTimeFormat("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        timeZone: "UTC",
+    }).format(date);
 }
 
 function formatPrice(value: number) {

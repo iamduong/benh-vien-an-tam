@@ -60,6 +60,8 @@ public class DoctorAppointmentService(DBContext dbContext)
             {
                 Uuid = x.Uuid.ToString(),
                 PatientName = x.PatientName,
+                PatientPhone = x.PatientPhone,
+                PatientBirthdate = x.PatientBirthdate,
                 Gender = x.Gender.ToString(),
                 MedicalCode = x.MedicalCode,
                 Note = x.Note,
@@ -166,6 +168,8 @@ public class DoctorAppointmentService(DBContext dbContext)
         {
             Uuid = appointment.Uuid.ToString(),
             PatientName = appointment.PatientName,
+            PatientPhone = appointment.PatientPhone,
+            PatientBirthdate = appointment.PatientBirthdate,
             Gender = appointment.Gender.ToString(),
             MedicalCode = appointment.MedicalCode,
             Note = appointment.Note,

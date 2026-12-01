@@ -10,7 +10,7 @@ public sealed class CreatePatientBookingRequest
 
     public Gender Gender { get; init; }
 
-    [Required, StringLength(50, MinimumLength = 1)]
+    // [Required, StringLength(50, MinimumLength = 1)]
     public string MedicalCode { get; init; } = string.Empty;
 
     [StringLength(500)]

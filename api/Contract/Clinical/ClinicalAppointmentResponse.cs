@@ -4,6 +4,8 @@ public class ClinicalAppointmentResponse
 {
     public string Uuid { get; set; } = string.Empty;
     public string PatientName { get; set; } = string.Empty;
+    public string PatientPhone { get; set; } = string.Empty;
+    public DateTime? PatientBirthdate { get; set; }
     public string Gender { get; set; } = string.Empty;
     public string MedicalCode { get; set; } = string.Empty;
     public string? Note { get; set; }

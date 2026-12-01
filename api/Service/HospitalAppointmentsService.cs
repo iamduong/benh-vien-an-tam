@@ -14,8 +14,8 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
 {
     public async Task<IActionResult> GetAppointments(
         Guid hospitalUuid,
-        DateTime? from = null,
-        DateTime? to = null,
+        DateOnly? from = null,
+        DateOnly? to = null,
         AppointmentStatus? status = null,
         string? search = null,
         int page = 1,
@@ -27,9 +27,15 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
         var query = dbContext.Appointments
             .Where(item => item.HospitalUuid == hospitalUuid && item.DeletedAt == null);
         if (from.HasValue)
-            query = query.Where(item => item.AppointmentDate >= from.Value.Date);
+        {
+            var fromUtc = ToVietnamDayStartUtc(from.Value);
+            query = query.Where(item => item.AppointmentDate >= fromUtc);
+        }
         if (to.HasValue)
-            query = query.Where(item => item.AppointmentDate < to.Value.Date.AddDays(1));
+        {
+            var toExclusiveUtc = ToVietnamDayStartUtc(to.Value.AddDays(1));
+            query = query.Where(item => item.AppointmentDate < toExclusiveUtc);
+        }
         if (status.HasValue)
             query = query.Where(item => item.Status == status.Value);
 
@@ -67,6 +73,9 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
             }
         });
     }
+
+    private static DateTime ToVietnamDayStartUtc(DateOnly date) =>
+        new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).UtcDateTime;
 
     public async Task<IActionResult> CreateAppointment(
         Guid hospitalUuid,
