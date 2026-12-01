@@ -4,6 +4,8 @@ public sealed class BranchAppointmentResponse
 {
     public Guid Uuid { get; init; }
     public string PatientName { get; init; } = string.Empty;
+    public string PatientPhone { get; init; } = string.Empty;
+    public DateTime? PatientBirthdate { get; init; }
     public string Gender { get; init; } = string.Empty;
     public string MedicalCode { get; init; } = string.Empty;
     public string Note { get; init; } = string.Empty;

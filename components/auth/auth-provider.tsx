@@ -9,9 +9,12 @@ import {
   type ReactNode,
 } from "react";
 
-import { authService } from "@/lib/services/auth/AuthService";
+import {
+  authService,
+  AuthServiceError,
+} from "@/lib/services/auth/AuthService";
 import type {
-  AuthLoginResult,
+  AuthApiSession,
   AuthSession,
   ManagementAuthSession,
   LoginRequest,
@@ -23,7 +26,7 @@ type AuthContextValue = {
   session: AuthSession | null;
   managementSession: ManagementAuthSession | null;
   isLoading: boolean;
-  login: (credentials: LoginRequest) => Promise<AuthLoginResult>;
+  login: (credentials: LoginRequest) => Promise<AuthApiSession>;
   register: (request: RegisterPatientRequest) => Promise<void>;
   logout: () => Promise<void>;
   syncPatientProfile: (
@@ -55,14 +58,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function login(credentials: LoginRequest) {
-    const result = await authService.login(credentials);
-    const nextSession = result.type === "patient" ? result.session : null;
+    const apiSession = await authService.login(credentials);
+
+    if (apiSession.role) {
+      return apiSession;
+    }
+
+    const result = authService.getStoredLoginResult();
+    if (!result || result.type !== "patient") {
+      await authService.logout();
+      throw new AuthServiceError("Dữ liệu phiên đăng nhập không hợp lệ.");
+    }
+
+    const nextSession = result.session;
     sessionRef.current = nextSession;
     setSession(nextSession);
-    setManagementSession(
-      result.type === "management" ? result.session : null,
-    );
-    return result;
+    setManagementSession(null);
+    return apiSession;
   }
 
   async function register(request: RegisterPatientRequest) {

@@ -5,6 +5,7 @@ using api.Model.Enum;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 
 namespace api.Service;
 
@@ -40,9 +41,13 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
         var normalizedSearch = search?.Trim();
         if (!string.IsNullOrWhiteSpace(normalizedSearch))
         {
+            var normalizedAppointmentCode = normalizedSearch
+                .Replace("LH-", string.Empty, StringComparison.OrdinalIgnoreCase)
+                .Replace("-", string.Empty, StringComparison.OrdinalIgnoreCase);
             items = items.Where(item =>
                 item.PatientName.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
                 item.MedicalCode.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
+                item.Uuid.ToString("N").Contains(normalizedAppointmentCode, StringComparison.OrdinalIgnoreCase) ||
                 (item.DoctorName?.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (item.RoomName?.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ?? false))
                 .ToList();
@@ -142,6 +147,121 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
         return Ok(new { message = "Updated successfully", data = await ToResponse(appointment, cancellationToken) });
     }
 
+    public async Task<IActionResult> UpdateAppointment(
+        Guid hospitalUuid,
+        Guid appointmentUuid,
+        UpdateBranchAppointmentRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var appointment = await FindAppointment(hospitalUuid, appointmentUuid, cancellationToken);
+        if (appointment is null)
+            return NotFound(new { message = "Appointment not found", error = "Resource does not exist" });
+
+        if (appointment.Status is not AppointmentStatus.Pending and not AppointmentStatus.Approved)
+            return Conflict(new { message = "Chỉ lịch chờ duyệt hoặc đã xác nhận mới được chỉnh sửa.", error = "INVALID_APPOINTMENT_STATE" });
+        if (!request.AppointmentDate.HasValue || request.AppointmentDate.Value <= DateTime.UtcNow)
+            return BadRequest(new { message = "Vui lòng chọn giờ khám hợp lệ trong tương lai.", error = "INVALID_APPOINTMENT_REQUEST" });
+
+        var appointmentAt = request.AppointmentDate.Value.ToUniversalTime();
+        var timeSlot = await ResolveTimeSlot(hospitalUuid, appointmentAt, cancellationToken);
+        if (!timeSlot.HasValue)
+            return UnprocessableEntity(new { message = "Khung giờ không thuộc giờ làm việc của bệnh viện.", error = "OUTSIDE_BOOKING_HOURS" });
+        if (!await IsSlotAvailable(appointment, appointmentAt, cancellationToken))
+            return Conflict(new { message = "Khung giờ đã hết chỗ hoặc trùng lịch của người bệnh.", error = "SLOT_CONFLICT" });
+
+        if (appointment.Status == AppointmentStatus.Pending)
+        {
+            var patientName = request.PatientName?.Trim() ?? string.Empty;
+            var patientPhone = request.PatientPhone?.Trim() ?? string.Empty;
+            if (patientName.Length is < 2 or > 100 || !Regex.IsMatch(patientPhone, @"^(?:\+84|0)\d{9,10}$"))
+                return BadRequest(new { message = "Tên hoặc số điện thoại người bệnh không hợp lệ.", error = "INVALID_APPOINTMENT_REQUEST" });
+            if (!request.Gender.HasValue || !Enum.IsDefined(request.Gender.Value))
+                return BadRequest(new { message = "Giới tính không hợp lệ.", error = "INVALID_APPOINTMENT_REQUEST" });
+            if (!request.PatientBirthdate.HasValue || request.PatientBirthdate.Value.Date >= DateTime.UtcNow.Date)
+                return BadRequest(new { message = "Ngày sinh phải trước ngày hiện tại.", error = "INVALID_APPOINTMENT_REQUEST" });
+            if ((request.Note?.Length ?? 0) > 1000 || (request.MedicalCode?.Length ?? 0) > 4096)
+                return BadRequest(new { message = "Ghi chú hoặc mã bảo hiểm vượt quá độ dài cho phép.", error = "INVALID_APPOINTMENT_REQUEST" });
+
+            appointment.PatientName = patientName;
+            appointment.PatientPhone = patientPhone;
+            appointment.PatientBirthdate = request.PatientBirthdate.Value.Date;
+            appointment.Gender = request.Gender.Value;
+            appointment.MedicalCode = request.MedicalCode?.Trim() ?? string.Empty;
+            appointment.Note = request.Note?.Trim() ?? string.Empty;
+        }
+        else
+        {
+            if (!request.RoomUuid.HasValue)
+                return BadRequest(new { message = "Vui lòng chọn phòng khám.", error = "INVALID_APPOINTMENT_REQUEST" });
+            var roomExists = await dbContext.Rooms.AsNoTracking().AnyAsync(item =>
+                item.Uuid == request.RoomUuid.Value && item.HospitalUuid == hospitalUuid &&
+                item.DeletedAt == null && item.Status != RoomStatus.Maintenance, cancellationToken);
+            var doctorScheduled = roomExists && await (
+                from working in dbContext.DoctorWorkingHours.AsNoTracking()
+                join schedule in dbContext.DoctorSchedules.AsNoTracking()
+                    on working.DoctorScheduleUuid equals schedule.Uuid
+                where working.WorkingHourUuid == timeSlot.Value && working.RoomUuid == request.RoomUuid.Value
+                    && (!appointment.DoctorUuid.HasValue || schedule.DoctorUuid == appointment.DoctorUuid.Value)
+                select working.Uuid).AnyAsync(cancellationToken);
+            if (!doctorScheduled)
+                return UnprocessableEntity(new { message = "Phòng khám không có bác sĩ phù hợp trong khung giờ đã chọn.", error = "ROOM_NOT_AVAILABLE" });
+            appointment.RoomUuid = request.RoomUuid.Value;
+        }
+
+        appointment.AppointmentDate = appointmentAt;
+        appointment.TimeSlot = timeSlot.Value;
+        appointment.UpdatedAt = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { message = "Updated successfully", data = await ToResponse(appointment, cancellationToken) });
+    }
+
+    public async Task<IActionResult> GetAvailability(
+        Guid hospitalUuid,
+        Guid appointmentUuid,
+        DateOnly date,
+        CancellationToken cancellationToken = default)
+    {
+        var appointment = await FindAppointment(hospitalUuid, appointmentUuid, cancellationToken);
+        if (appointment is null)
+            return NotFound(new { message = "Appointment not found", error = "Resource does not exist" });
+
+        var workingUuids = await dbContext.HospitalWorkings.AsNoTracking()
+            .Where(item => item.HospitalUuid == hospitalUuid && item.WorkingUuid.HasValue)
+            .Select(item => item.WorkingUuid!.Value)
+            .ToArrayAsync(cancellationToken);
+        var workings = await dbContext.TimeWorkings.AsNoTracking()
+            .Where(item => workingUuids.Contains(item.Uuid) && item.DeletedAt == null &&
+                item.Status == BaseStatus.Active && item.DayOfWeek == (int)date.DayOfWeek)
+            .OrderBy(item => item.StartTime)
+            .ToListAsync(cancellationToken);
+        var slots = new List<object>();
+        foreach (var working in workings)
+        {
+            for (var time = working.StartTime; time < working.EndTime; time = time.AddHours(1))
+            {
+                var appointmentAt = new DateTimeOffset(date.ToDateTime(time), TimeSpan.FromHours(7)).UtcDateTime;
+                slots.Add(new
+                {
+                    appointmentAt,
+                    time = time.ToString("HH:mm"),
+                    isAvailable = appointmentAt > DateTime.UtcNow && await IsSlotAvailable(appointment, appointmentAt, cancellationToken)
+                });
+            }
+        }
+
+        return Ok(new
+        {
+            message = "Đã tải thời gian khả dụng.",
+            data = new
+            {
+                date = date.ToString("yyyy-MM-dd"),
+                workingHour = workings.Count == 0 ? "Không có lịch làm việc" : $"{workings.Min(item => item.StartTime).ToString("HH:mm")} - {workings.Max(item => item.EndTime).ToString("HH:mm")}",
+                slots
+            }
+        });
+    }
+
     public async Task<IActionResult> UpdatePayment(
         Guid hospitalUuid,
         Guid appointmentUuid,
@@ -238,6 +358,60 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
         return Ok(new { message = "Service completed successfully", data = await ToResponse(appointment, cancellationToken) });
     }
 
+    private async Task<Guid?> ResolveTimeSlot(
+        Guid hospitalUuid,
+        DateTime appointmentAt,
+        CancellationToken cancellationToken)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(
+            DateTime.SpecifyKind(appointmentAt, DateTimeKind.Utc), GetVietnamTimeZone());
+        var localTime = TimeOnly.FromDateTime(local);
+        return await (
+            from working in dbContext.TimeWorkings.AsNoTracking()
+            join hospitalWorking in dbContext.HospitalWorkings.AsNoTracking()
+                on working.Uuid equals hospitalWorking.WorkingUuid
+            where hospitalWorking.HospitalUuid == hospitalUuid && working.DeletedAt == null &&
+                working.Status == BaseStatus.Active && working.DayOfWeek == (int)local.DayOfWeek &&
+                working.StartTime <= localTime && working.EndTime > localTime
+            orderby working.StartTime
+            select (Guid?)working.Uuid).FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private async Task<bool> IsSlotAvailable(
+        Appointment appointment,
+        DateTime appointmentAt,
+        CancellationToken cancellationToken)
+    {
+        var blockingStatuses = new[]
+        {
+            AppointmentStatus.Pending, AppointmentStatus.Approved, AppointmentStatus.CheckedIn,
+            AppointmentStatus.InProgress, AppointmentStatus.Done
+        };
+        if (appointment.PatientUuid.HasValue && await dbContext.Appointments.AsNoTracking().AnyAsync(item =>
+            item.Uuid != appointment.Uuid && item.DeletedAt == null &&
+            item.PatientUuid == appointment.PatientUuid && item.AppointmentDate == appointmentAt &&
+            blockingStatuses.Contains(item.Status), cancellationToken))
+            return false;
+
+        var appointmentCount = await dbContext.Appointments.AsNoTracking().CountAsync(item =>
+            item.Uuid != appointment.Uuid && item.DeletedAt == null && item.HospitalUuid == appointment.HospitalUuid &&
+            item.AppointmentDate == appointmentAt && blockingStatuses.Contains(item.Status), cancellationToken);
+        var roomCapacity = await dbContext.Rooms.AsNoTracking().CountAsync(item =>
+            item.DeletedAt == null && item.HospitalUuid == appointment.HospitalUuid &&
+            item.Status == RoomStatus.Available, cancellationToken);
+        var configuredCapacity = await dbContext.Hospitals.AsNoTracking()
+            .Where(item => item.Uuid == appointment.HospitalUuid)
+            .Select(item => item.NumberOfRoom)
+            .FirstOrDefaultAsync(cancellationToken);
+        return appointmentCount < (roomCapacity > 0 ? roomCapacity : Math.Max(configuredCapacity, 1));
+    }
+
+    private static TimeZoneInfo GetVietnamTimeZone()
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh"); }
+        catch (TimeZoneNotFoundException) { return TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time"); }
+    }
+
     private async Task<Appointment?> FindAppointment(
         Guid hospitalUuid,
         Guid appointmentUuid,
@@ -275,6 +449,14 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
             ? await dbContext.Rooms.FirstOrDefaultAsync(item =>
                 item.Uuid == appointment.RoomUuid.Value, cancellationToken)
             : null;
+        var patient = appointment.PatientUuid.HasValue
+            ? await dbContext.PatientProfiles.AsNoTracking().FirstOrDefaultAsync(item =>
+                item.Uuid == appointment.PatientUuid.Value, cancellationToken)
+            : null;
+        var account = patient?.AccountUuid is Guid accountUuid
+            ? await dbContext.Accounts.AsNoTracking().FirstOrDefaultAsync(item =>
+                item.Uuid == accountUuid && item.DeletedAt == null, cancellationToken)
+            : null;
         var serviceDetails = await (
             from detail in dbContext.AppointmentMedicalServices
             join medicalService in dbContext.MedicalServices
@@ -295,6 +477,8 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
         {
             Uuid = appointment.Uuid,
             PatientName = appointment.PatientName,
+            PatientPhone = string.IsNullOrWhiteSpace(appointment.PatientPhone) ? account?.Phone ?? string.Empty : appointment.PatientPhone,
+            PatientBirthdate = appointment.PatientBirthdate ?? patient?.Birthdate,
             Gender = appointment.Gender.ToString(),
             MedicalCode = appointment.MedicalCode,
             Note = appointment.Note,

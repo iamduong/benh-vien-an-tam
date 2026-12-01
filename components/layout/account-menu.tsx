@@ -50,7 +50,10 @@ export function AccountMenu({
           name={profile.name}
         />
         <span className="max-w-28 truncate font-semibold">{profile.name}</span>
-        <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
+        <ChevronDown
+          aria-hidden="true"
+          className="size-4 text-muted-foreground"
+        />
       </DropdownMenuTrigger>
 
       <DropdownMenuContent>
@@ -58,17 +61,22 @@ export function AccountMenu({
           <span className="block truncate font-semibold text-foreground">
             {profile.name}
           </span>
-          <span className="mt-0.5 block font-normal">{profile.medicalCode}</span>
+          {/* <span className="mt-0.5 block font-normal">
+            {profile.medicalCode}
+          </span> */}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuLinkItem render={<Link href="/tai-khoan" />}>
-          <UserRound aria-hidden="true" />Hồ sơ của tôi
+          <UserRound aria-hidden="true" />
+          Hồ sơ của tôi
         </DropdownMenuLinkItem>
         <DropdownMenuLinkItem render={<Link href="/tai-khoan/lich-hen" />}>
-          <CalendarDays aria-hidden="true" />Lịch hẹn
+          <CalendarDays aria-hidden="true" />
+          Lịch hẹn
         </DropdownMenuLinkItem>
         <DropdownMenuLinkItem render={<Link href="/tai-khoan/don-thuoc" />}>
-          <ClipboardList aria-hidden="true" />Đơn thuốc
+          <ClipboardList aria-hidden="true" />
+          Đơn thuốc
         </DropdownMenuLinkItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

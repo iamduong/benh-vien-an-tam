@@ -89,6 +89,7 @@ public sealed class ReceptionService(DBContext dbContext)
     public async Task<(ReceptionRoutingResponse? Data, string? Error)> GetRoutingAsync(
         Guid hospitalUuid,
         Guid appointmentUuid,
+        DateTime? appointmentAt,
         CancellationToken cancellationToken)
     {
         var appointment = await dbContext.Appointments.AsNoTracking().FirstOrDefaultAsync(item =>
@@ -101,10 +102,21 @@ public sealed class ReceptionService(DBContext dbContext)
             .OrderBy(item => item.Name)
             .ToListAsync(cancellationToken);
         var roomIds = roomEntities.Select(item => item.Uuid).ToArray();
+        var effectiveAppointmentAt = appointmentAt?.ToUniversalTime() ?? appointment.AppointmentDate;
         var local = TimeZoneInfo.ConvertTimeFromUtc(
-            DateTime.SpecifyKind(appointment.AppointmentDate, DateTimeKind.Utc), GetVietnamTimeZone());
+            DateTime.SpecifyKind(effectiveAppointmentAt, DateTimeKind.Utc), GetVietnamTimeZone());
         var dayStart = new DateTimeOffset(local.Date, TimeSpan.FromHours(7)).UtcDateTime;
         var dayEnd = dayStart.AddDays(1);
+        var localTime = TimeOnly.FromDateTime(local);
+        var effectiveTimeSlot = appointmentAt.HasValue
+            ? await (from working in dbContext.TimeWorkings.AsNoTracking()
+                     join hospitalWorking in dbContext.HospitalWorkings.AsNoTracking()
+                         on working.Uuid equals hospitalWorking.WorkingUuid
+                     where hospitalWorking.HospitalUuid == hospitalUuid && working.DeletedAt == null &&
+                         working.Status == BaseStatus.Active && working.DayOfWeek == (int)local.DayOfWeek &&
+                         working.StartTime <= localTime && working.EndTime > localTime
+                     select (Guid?)working.Uuid).FirstOrDefaultAsync(cancellationToken)
+            : appointment.TimeSlot;
 
         var waitingCounts = await dbContext.Appointments.AsNoTracking()
             .Where(item => item.HospitalUuid == hospitalUuid && item.RoomUuid.HasValue
@@ -114,24 +126,24 @@ public sealed class ReceptionService(DBContext dbContext)
             .GroupBy(item => item.RoomUuid!.Value)
             .Select(group => new { RoomUuid = group.Key, Count = group.Count() })
             .ToDictionaryAsync(item => item.RoomUuid, item => item.Count, cancellationToken);
-        var slotCounts = appointment.TimeSlot.HasValue
+        var slotCounts = effectiveTimeSlot.HasValue
             ? await dbContext.Appointments.AsNoTracking()
                 .Where(item => item.HospitalUuid == hospitalUuid && item.RoomUuid.HasValue
                     && roomIds.Contains(item.RoomUuid.Value) && item.DeletedAt == null
                     && item.AppointmentDate >= dayStart && item.AppointmentDate < dayEnd
-                    && item.TimeSlot == appointment.TimeSlot
+                    && item.TimeSlot == effectiveTimeSlot
                     && (item.Status == AppointmentStatus.Approved || QueueStatuses.Contains(item.Status)))
                 .GroupBy(item => item.RoomUuid!.Value)
                 .Select(group => new { RoomUuid = group.Key, Count = group.Count() })
                 .ToDictionaryAsync(item => item.RoomUuid, item => item.Count, cancellationToken)
             : [];
 
-        var assignments = appointment.TimeSlot.HasValue
+        var assignments = effectiveTimeSlot.HasValue
             ? await (from working in dbContext.DoctorWorkingHours.AsNoTracking()
                      join schedule in dbContext.DoctorSchedules.AsNoTracking()
                          on working.DoctorScheduleUuid equals schedule.Uuid
                      join doctor in dbContext.DoctorProfiles.AsNoTracking() on schedule.DoctorUuid equals doctor.Uuid
-                     where working.WorkingHourUuid == appointment.TimeSlot.Value
+                     where working.WorkingHourUuid == effectiveTimeSlot.Value
                          && roomIds.Contains(working.RoomUuid)
                          && doctor.HospitalUuid == hospitalUuid && doctor.DeletedAt == null
                      select new { working.RoomUuid, schedule.DoctorUuid, doctor.Name }).ToListAsync(cancellationToken)
@@ -157,10 +169,12 @@ public sealed class ReceptionService(DBContext dbContext)
         var roomOptions = roomEntities.Select(room =>
         {
             var roomAssignments = assignments.Where(item => item.RoomUuid == room.Uuid).ToList();
-            var noDoctorInRoom = roomAssignments.Count == 0;
+            var hasExpectedDoctor = appointment.DoctorUuid.HasValue
+                ? roomAssignments.Any(item => item.DoctorUuid == appointment.DoctorUuid.Value)
+                : roomAssignments.Count > 0;
             var unavailableReason = room.Status == RoomStatus.Maintenance
                 ? "Phòng đang bảo trì."
-                : noDoctorInRoom ? "Chưa có bác sĩ làm tại phòng trong ca này." : null;
+                : !hasExpectedDoctor ? "Không có bác sĩ phù hợp làm tại phòng trong ca này." : null;
             return new ReceptionRoomOptionResponse
             {
                 Uuid = room.Uuid,

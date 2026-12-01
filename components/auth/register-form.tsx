@@ -184,7 +184,7 @@ export function RegisterForm({ returnUrl }: { returnUrl: string }) {
             type="tel"
             inputMode="tel"
             autoComplete="tel"
-            placeholder="Ví dụ: 0901234567"
+            placeholder="Nhập số điện thoại"
             value={phone}
             aria-invalid={Boolean(errors.phone)}
             aria-describedby={errors.phone ? "register-phone-error" : undefined}

@@ -36,6 +36,18 @@ public sealed class HospitalAppointmentsController(HospitalAppointmentsService s
         Guid hospitalUuid,
         CreateBranchAppointmentRequest request,
         CancellationToken cancellationToken = default) => await Service.CreateAppointment(hospitalUuid, request, cancellationToken);
+    [HttpPut("{appointmentUuid:guid}")]
+    public async Task<IActionResult> UpdateAppointment(
+        Guid hospitalUuid,
+        Guid appointmentUuid,
+        UpdateBranchAppointmentRequest request,
+        CancellationToken cancellationToken = default) => await Service.UpdateAppointment(hospitalUuid, appointmentUuid, request, cancellationToken);
+    [HttpGet("{appointmentUuid:guid}/availability")]
+    public async Task<IActionResult> GetAvailability(
+        Guid hospitalUuid,
+        Guid appointmentUuid,
+        [FromQuery] DateOnly date,
+        CancellationToken cancellationToken = default) => await Service.GetAvailability(hospitalUuid, appointmentUuid, date, cancellationToken);
     [HttpPut("{appointmentUuid:guid}/status")]
     public async Task<IActionResult> UpdateStatus(
         Guid hospitalUuid,

@@ -33,11 +33,14 @@ public sealed class ReceptionController(ReceptionService service) : ControllerBa
     }
 
     [HttpGet("appointments/{appointmentUuid:guid}/routing")]
-    public async Task<IActionResult> GetRouting(Guid appointmentUuid, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetRouting(
+        Guid appointmentUuid,
+        [FromQuery] DateTime? appointmentAt,
+        CancellationToken cancellationToken)
     {
         var hospitalUuid = User.GetHospitalUuid();
         if (!hospitalUuid.HasValue) return Unauthorized(new { message = "Tài khoản chưa được gắn với chi nhánh." });
-        var (data, error) = await service.GetRoutingAsync(hospitalUuid.Value, appointmentUuid, cancellationToken);
+        var (data, error) = await service.GetRoutingAsync(hospitalUuid.Value, appointmentUuid, appointmentAt, cancellationToken);
         return data is null ? NotFound(new { message = error }) : Ok(new { message = "Đã tải phương án phân phòng.", data });
     }
 

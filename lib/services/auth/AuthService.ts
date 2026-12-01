@@ -3,7 +3,6 @@ import axios from "axios";
 import { httpClient } from "@/lib/http/client";
 import type { ApiResponse } from "@/lib/http/response";
 import type {
-  AuthErrorResponse,
   AuthField,
   AuthApiSession,
   AuthLoginResult,
@@ -24,35 +23,6 @@ export class AuthServiceError extends Error {
     this.name = "AuthServiceError";
   }
 }
-
-function toAuthError(error: unknown) {
-  if (error instanceof AuthServiceError) {
-    return error;
-  }
-
-  if (axios.isAxiosError<AuthErrorResponse>(error)) {
-    const response = error.response?.data;
-    const errors = response?.errors ?? response?.errors ?? {};
-    const fieldErrors = Object.fromEntries(
-      Object.entries(errors).map(([field, messages]) => [
-        field,
-        Array.isArray(messages) ? messages[0] : messages,
-      ]),
-    ) as Partial<Record<AuthField, string>>;
-
-    return new AuthServiceError(
-      response?.message ??
-        "Không thể kết nối đến hệ thống. Vui lòng thử lại.",
-      fieldErrors,
-    );
-  }
-
-  return new AuthServiceError("Đã xảy ra lỗi. Vui lòng thử lại.");
-}
-
-type ApiEnvelope<T> = {
-  data?: T;
-};
 
 type RegisterResultResponse = {
   accountUuid: string | null;
@@ -134,37 +104,29 @@ function hydrateLoginResult(value: string): AuthLoginResult | null {
 }
 
 export class AuthService {
-  async login(credentials: LoginRequest): Promise<AuthLoginResult> {
-    try {
-      const response = await httpClient.post<
-        ApiEnvelope<AuthApiSession>
-      >("/auth/login", credentials);
-      const payload = response.data.data;
-      if (!payload) {
-        throw new AuthServiceError("Dữ liệu phiên đăng nhập không hợp lệ.");
-      }
-      const result = mapSession(payload);
-      localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(payload));
-      return result;
-    } catch (error) {
-      throw toAuthError(error);
+  async login(credentials: LoginRequest): Promise<AuthApiSession> {
+    const response = await httpClient.post<ApiResponse<AuthApiSession>>(
+      "/auth/login",
+      credentials,
+    );
+    const payload = response.data.data;
+    if (!payload) {
+      throw new AuthServiceError("Dữ liệu phiên đăng nhập không hợp lệ.");
     }
+    localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(payload));
+    return payload;
   }
 
   async register(request: RegisterPatientRequest): Promise<void> {
-    try {
-      await httpClient.post<ApiEnvelope<RegisterResultResponse>>(
-        "/auth/register",
-        request,
-      );
-    } catch (error) {
-      throw toAuthError(error);
-    }
+    await httpClient.post<ApiResponse<RegisterResultResponse>>(
+      "/auth/register",
+      request,
+    );
   }
 
   async getCurrentSession(): Promise<AuthSession | null> {
     try {
-      const response = await httpClient.post<ApiEnvelope<AuthApiSession>>(
+      const response = await httpClient.post<ApiResponse<AuthApiSession>>(
         "/auth/refresh",
       );
       const payload = response.data.data;
@@ -180,15 +142,13 @@ export class AuthService {
         localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
         return null;
       }
-      throw toAuthError(error);
+      throw error;
     }
   }
 
   async logout(): Promise<void> {
     try {
       await httpClient.post<ApiResponse<null>>("/auth/logout");
-    } catch (error) {
-      throw toAuthError(error);
     } finally {
       localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
     }

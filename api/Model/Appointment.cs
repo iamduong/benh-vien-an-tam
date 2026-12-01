@@ -8,6 +8,8 @@ public class Appointment
     [Key]
     public Guid Uuid { get; set; }
     public string PatientName { get; set; } = string.Empty;
+    public string PatientPhone { get; set; } = string.Empty;
+    public DateTime? PatientBirthdate { get; set; }
     public Gender Gender { get; set; } = Gender.Other;
     public string MedicalCode { get; set; } = string.Empty;
     public string Note { get; set; } = string.Empty;

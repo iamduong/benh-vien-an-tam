@@ -123,6 +123,10 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         var patient = await dbContext.PatientProfiles.FirstOrDefaultAsync(item => item.AccountUuid == request.AccountUuid, cancellationToken);
         if (patient is null)
             return Forbid();
+        var patientPhone = await dbContext.Accounts.AsNoTracking()
+            .Where(item => item.Uuid == request.AccountUuid && item.DeletedAt == null)
+            .Select(item => item.Phone)
+            .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
         var hospital = await dbContext.Hospitals.AsNoTracking().FirstOrDefaultAsync(item =>
             item.Uuid == request.HospitalUuid && item.DeletedAt == null && item.Status == BaseStatus.Active, cancellationToken);
         if (hospital is null)
@@ -166,6 +170,8 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         {
             Uuid = Guid.NewGuid(),
             PatientName = request.PatientName.Trim(),
+            PatientPhone = patientPhone,
+            PatientBirthdate = patient.Birthdate,
             Gender = request.Gender,
             MedicalCode = request.MedicalCode.Trim(),
             Note = request.Note.Trim(),

@@ -125,7 +125,14 @@ namespace api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("PatientBirthdate")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PatientName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PatientPhone")
                         .IsRequired()
                         .HasColumnType("text");
 
