@@ -2,6 +2,7 @@ import axios from "axios";
 
 import { httpClient } from "@/lib/http/client";
 import type { ApiResponse } from "@/lib/http/response";
+import { AUTH_SESSION_STORAGE_KEY } from "@/lib/services/auth/AuthService";
 import type { AccessScope } from "@/types/models";
 
 type InternalSession = {
@@ -32,6 +33,7 @@ class InternalAuthService {
       if (!session.role) {
         throw new Error("Tài khoản không có quyền truy cập cổng quản lý.");
       }
+      localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
       return session as InternalSession & { role: NonNullable<InternalSession["role"]> };
     } catch (error) {
       if (axios.isAxiosError(error)) {

@@ -203,7 +203,7 @@ export function PortalPagination({
 
   if (!alwaysVisible && totalItems <= pageSize) return null;
 
-  const firstItem = (safePage - 1) * pageSize + 1;
+  const firstItem = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const lastItem = Math.min(safePage * pageSize, totalItems);
 
   return (

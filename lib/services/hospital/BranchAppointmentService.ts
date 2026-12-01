@@ -1,5 +1,6 @@
 import { httpClient } from "@/lib/http/client";
 import type { ApiResponse, PaginatedData } from "@/lib/http/response";
+import type { Availability } from "@/types/appointments";
 import {
   AppointmentStatus,
   type Guid,
@@ -8,6 +9,8 @@ import {
 export type BranchAppointment = {
   uuid: Guid;
   patientName: string;
+  patientPhone: string;
+  patientBirthdate: Date | null;
   gender: string;
   medicalCode: string;
   note: string;
@@ -42,11 +45,23 @@ export type CreateBranchAppointmentRequest = {
   note: string;
 };
 
+export type UpdateBranchAppointmentRequest = {
+  patientName?: string;
+  patientPhone?: string;
+  patientBirthdate?: string;
+  gender?: string;
+  medicalCode?: string;
+  note?: string;
+  appointmentDate: string;
+  roomUuid?: Guid;
+};
+
 type ApiAppointment = Omit<
   BranchAppointment,
-  "appointmentDate" | "createdAt" | "updatedAt"
+  "appointmentDate" | "patientBirthdate" | "createdAt" | "updatedAt"
 > & {
   appointmentDate: string;
+  patientBirthdate: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -120,6 +135,34 @@ export class BranchAppointmentService {
       data: toAppointment(response.data.data),
     };
   }
+
+  async update(
+    hospitalUuid: Guid,
+    uuid: Guid,
+    request: UpdateBranchAppointmentRequest,
+  ): Promise<ApiResponse<BranchAppointment>> {
+    const response = await httpClient.put<AppointmentResponse>(
+      `${this.endpoint(hospitalUuid)}/${encodeURIComponent(uuid)}`,
+      request,
+    );
+    return {
+      message: response.data.message,
+      data: toAppointment(response.data.data),
+    };
+  }
+
+  async getAvailability(
+    hospitalUuid: Guid,
+    uuid: Guid,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<ApiResponse<Availability>> {
+    const response = await httpClient.get<ApiResponse<Availability>>(
+      `${this.endpoint(hospitalUuid)}/${encodeURIComponent(uuid)}/availability`,
+      { params: { date }, signal },
+    );
+    return response.data;
+  }
 }
 
 function toAppointment(item: ApiAppointment): BranchAppointment {
@@ -127,6 +170,8 @@ function toAppointment(item: ApiAppointment): BranchAppointment {
   return {
     ...item,
     appointmentDate,
+    patientPhone: item.patientPhone ?? "",
+    patientBirthdate: item.patientBirthdate ? new Date(item.patientBirthdate) : null,
     time: item.time || new Intl.DateTimeFormat("vi-VN", {
       hour: "2-digit",
       minute: "2-digit",

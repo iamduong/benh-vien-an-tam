@@ -55,10 +55,10 @@ class ReceptionService {
     return response.data.data.map(toAppointment);
   }
 
-  async getRouting(uuid: string, signal?: AbortSignal): Promise<ReceptionRouting> {
+  async getRouting(uuid: string, signal?: AbortSignal, appointmentAt?: string): Promise<ReceptionRouting> {
     const response = await httpClient.get<ApiResponse<ApiRouting>>(
       `/internal/reception/appointments/${encodeURIComponent(uuid)}/routing`,
-      { signal },
+      { signal, params: { appointmentAt } },
     );
     return { ...response.data.data, appointment: toAppointment(response.data.data.appointment) };
   }

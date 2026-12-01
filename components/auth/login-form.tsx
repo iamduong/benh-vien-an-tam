@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/toast/toast-context";
 import { normalizePhone, validateLogin, type AuthFieldErrors } from "@/lib/auth/validation";
-import { getManagementLanding } from "@/lib/auth/management-landing";
 import { AuthServiceError } from "@/lib/services/auth/AuthService";
 
 type LoginFormProps = {
@@ -20,7 +19,7 @@ type LoginFormProps = {
 };
 
 export function LoginForm({ returnUrl, registered }: LoginFormProps) {
-  const { login } = useAuth();
+  const { login, logout } = useAuth();
   const toast = useToast();
   const router = useRouter();
   const [phone, setPhone] = useState("");
@@ -47,16 +46,19 @@ export function LoginForm({ returnUrl, registered }: LoginFormProps) {
     setIsSubmitting(true);
     try {
       const result = await login(credentials);
-      if (result.type === "management") {
-        toast.success(
-          "Đăng nhập thành công",
-          `Đang chuyển đến cổng làm việc dành cho ${result.session.role.name}.`,
-        );
-        router.replace(getManagementLanding(result.session));
-      } else {
-        toast.success("Đăng nhập thành công", "Chào mừng bạn quay lại An Tâm.");
-        router.replace(returnUrl);
+
+      if (result.role !== null) {
+        try {
+          await logout();
+        } finally {
+          throw new AuthServiceError(
+            "Tài khoản không có quyền truy cập trang dành cho người bệnh.",
+          );
+        }
       }
+
+      toast.success("Đăng nhập thành công", "Chào mừng bạn quay lại An Tâm.");
+      router.replace(returnUrl);
       router.refresh();
     } catch (error) {
       if (error instanceof AuthServiceError) {
@@ -101,7 +103,7 @@ export function LoginForm({ returnUrl, registered }: LoginFormProps) {
           type="tel"
           inputMode="tel"
           autoComplete="tel"
-          placeholder="Ví dụ: 0901234567"
+          placeholder="Nhập số điện thoại"
           value={phone}
           aria-invalid={Boolean(errors.phone)}
           aria-describedby={errors.phone ? "phone-error" : undefined}
@@ -124,6 +126,7 @@ export function LoginForm({ returnUrl, registered }: LoginFormProps) {
             name="password"
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
+            placeholder="Nhập mật khẩu"
             value={password}
             aria-invalid={Boolean(errors.password)}
             aria-describedby={errors.password ? "password-error" : undefined}
