@@ -15,6 +15,7 @@ import type {
   CreateAppointmentRequest,
   CreateWalkInAppointmentRequest,
   RescheduleAppointmentRequest,
+  UpdatePatientAppointmentRequest,
 } from "@/types/appointments";
 
 export class AppointmentServiceError extends Error {
@@ -206,6 +207,20 @@ export class AppointmentService {
     }
   }
 
+  async update(
+    appointmentUuid: string,
+    request: UpdatePatientAppointmentRequest,
+  ) {
+    try {
+      return await httpClient.put<ApiResponse<unknown>>(
+        `/appointments/${encodeURIComponent(appointmentUuid)}`,
+        request,
+      );
+    } catch (error) {
+      throw toAppointmentError(error);
+    }
+  }
+
   async cancel(appointmentUuid: string, accountUuid: string) {
     try {
       const response = await httpClient.post<ApiResponse<AppointmentPresentation>>(
@@ -222,6 +237,9 @@ export class AppointmentService {
 function hydrateAppointment<T extends Appointment>(appointment: T): T {
   return {
     ...appointment,
+    patientBirthdate: appointment.patientBirthdate
+      ? new Date(appointment.patientBirthdate)
+      : null,
     appointmentAt: new Date(appointment.appointmentAt),
     createdAt: new Date(appointment.createdAt),
     updatedAt: new Date(appointment.updatedAt),

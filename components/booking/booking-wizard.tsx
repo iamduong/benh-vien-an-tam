@@ -5,6 +5,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import {
+  BookingInsuranceField,
+  getInsuranceCardCode,
+} from "@/components/booking/booking-insurance-field";
 import { genderOptions } from "@/lib/auth/options";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
 import { Button } from "@/components/ui/button";
@@ -418,7 +422,7 @@ export function BookingWizard({ type }: { type: BookingType }) {
               appointmentAt={toAppointmentIso(date, time)}
               patientName={patientName.trim()}
               gender={gender}
-              medicalCode={medicalCode.trim()}
+              medicalCode={getInsuranceCardCode(medicalCode)}
               note={note}
               isSubmitting={isSubmitting}
               onBack={() => goToStep(2)}
@@ -794,16 +798,11 @@ function PatientStep({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="appointment-medical-code">Mã y tế</Label>
-          <Input
-            id="appointment-medical-code"
-            value={medicalCode}
-            maxLength={50}
-            placeholder="Nhập mã y tế"
-            onChange={(event) => onMedicalCodeChange(event.target.value)}
-          />
-        </div>
+        <BookingInsuranceField
+          id="appointment-medical-code"
+          value={medicalCode}
+          onChange={onMedicalCodeChange}
+        />
         <div className="space-y-2 sm:col-span-2">
           <Label htmlFor="appointment-note">Ghi chú cho cơ sở</Label>
           <Textarea
@@ -960,9 +959,6 @@ function getPatientInfoError(
   }
   if (patientName.trim().length > 100) {
     return "Họ và tên tối đa 100 ký tự.";
-  }
-  if (medicalCode.trim().length > 50) {
-    return "Mã y tế tối đa 50 ký tự.";
   }
   return "";
 }

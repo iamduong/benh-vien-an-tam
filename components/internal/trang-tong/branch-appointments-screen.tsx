@@ -221,19 +221,29 @@ export function BranchAppointmentsScreen() {
       <PortalSection title="Danh sách lịch hẹn" description={`${appointments.length} lịch theo điều kiện lọc`}>
         <form
           className="space-y-3 border-b bg-[#fbfdfe] p-4"
-          onSubmit={(event) => { event.preventDefault(); setPage(1); setFilters({ ...draftFilters }); }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (draftFilters.fromDate && draftFilters.toDate && draftFilters.fromDate > draftFilters.toDate) {
+              setMessage("Không thể lọc: Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+              return;
+            }
+            setMessage("");
+            setState({ status: "loading" });
+            setPage(1);
+            setFilters({ ...draftFilters });
+          }}
         >
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-            <label className="relative xl:col-span-2"><span className="sr-only">Tìm bệnh nhân hoặc mã lịch</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={draftFilters.search} onChange={(event) => setDraftFilters((value) => ({ ...value, search: event.currentTarget.value }))} placeholder="Tên hoặc mã lịch" className="pl-9" /></label>
-            <select aria-label="Lọc trạng thái lịch hẹn" value={draftFilters.status} onChange={(event) => setDraftFilters((value) => ({ ...value, status: event.currentTarget.value as Filters["status"] }))} className="h-10 rounded-md border bg-white px-3 text-sm">
+            <label className="relative xl:col-span-2"><span className="sr-only">Tìm bệnh nhân hoặc mã lịch</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={draftFilters.search} onChange={(event) => { const search = event.currentTarget.value; setDraftFilters((value) => ({ ...value, search })); }} placeholder="Tên hoặc mã lịch" className="pl-9" /></label>
+            <select aria-label="Lọc trạng thái lịch hẹn" value={draftFilters.status} onChange={(event) => { const status = event.currentTarget.value as Filters["status"]; setDraftFilters((value) => ({ ...value, status })); }} className="h-10 rounded-md border bg-white px-3 text-sm">
               <option value="all">Mọi trạng thái</option>
               {Object.values(AppointmentStatus).map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
             </select>
-            <Input aria-label="Ngày bắt đầu" type="date" value={draftFilters.fromDate} onChange={(event) => setDraftFilters((value) => ({ ...value, fromDate: event.currentTarget.value }))} />
-            <Input aria-label="Ngày kết thúc" type="date" value={draftFilters.toDate} onChange={(event) => setDraftFilters((value) => ({ ...value, toDate: event.currentTarget.value }))} />
+            <Input aria-label="Ngày bắt đầu" type="date" value={draftFilters.fromDate} onChange={(event) => { const fromDate = event.currentTarget.value; setDraftFilters((value) => ({ ...value, fromDate })); }} />
+            <Input aria-label="Ngày kết thúc" type="date" value={draftFilters.toDate} onChange={(event) => { const toDate = event.currentTarget.value; setDraftFilters((value) => ({ ...value, toDate })); }} />
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button type="button" variant="outline" className="h-10" onClick={() => { setDraftFilters(emptyFilters); setFilters(emptyFilters); setPage(1); }}>Đặt lại</Button>
+            <Button type="button" variant="outline" className="h-10" onClick={() => { setMessage(""); setState({ status: "loading" }); setDraftFilters({ ...emptyFilters }); setFilters({ ...emptyFilters }); setPage(1); }}>Đặt lại</Button>
             <Button type="submit" className="h-10">Lọc</Button>
           </div>
         </form>

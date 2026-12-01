@@ -15,12 +15,24 @@ import {
   type ReceptionAppointment,
   type ReceptionRouting,
 } from "@/lib/services/reception/ReceptionService";
+import {
+  InsuranceServiceError,
+  insuranceService,
+} from "@/lib/services/insurance/InsuranceService";
 import { cn } from "@/lib/utils";
+import type { InsuranceIdentity } from "@/types/insurance";
+import { Gender } from "@/types/models";
 
 type ListState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "success"; items: ReceptionAppointment[] };
+
+type InsuranceState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "success"; data: InsuranceIdentity }
+  | { status: "error"; message: string };
 
 export function ReceptionCheckinScreen() {
   const [date, setDate] = useState(getVietnamToday);
@@ -33,6 +45,7 @@ export function ReceptionCheckinScreen() {
   const [routing, setRouting] = useState<ReceptionRouting | null>(null);
   const [selectedRoomUuid, setSelectedRoomUuid] = useState("");
   const [routingLoading, setRoutingLoading] = useState(false);
+  const [insuranceState, setInsuranceState] = useState<InsuranceState>({ status: "idle" });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -70,20 +83,47 @@ export function ReceptionCheckinScreen() {
     setMessage("");
     setSelectedUuid(null);
     setRouting(null);
+    setInsuranceState({ status: "idle" });
     setSubmittedQuery(query.trim());
   }
 
   async function selectAppointment(item: ReceptionAppointment) {
     setSelectedUuid(item.uuid);
     setRouting(null);
+    setInsuranceState(item.medicalCode.trim() ? { status: "loading" } : { status: "idle" });
     setMessage("");
     setRoutingLoading(true);
     try {
-      const next = await receptionService.getRouting(item.uuid);
+      const [routingResult, insuranceResult] = await Promise.allSettled([
+        receptionService.getRouting(item.uuid),
+        item.medicalCode.trim()
+          ? insuranceService.validate(item.medicalCode.trim())
+          : Promise.resolve(null),
+      ]);
+      if (routingResult.status === "rejected") {
+        setMessage(getError(routingResult.reason, "Không thể tải tình trạng phòng."));
+        return;
+      }
+      const next = routingResult.value;
       setRouting(next);
-      setSelectedRoomUuid(next.recommendedRoomUuid ?? item.roomUuid ?? "");
+      setSelectedRoomUuid("");
+      if (insuranceResult.status === "fulfilled") {
+        setInsuranceState(
+          insuranceResult.value
+            ? { status: "success", data: insuranceResult.value }
+            : { status: "idle" },
+        );
+      } else {
+        setInsuranceState({
+          status: "error",
+          message:
+            insuranceResult.reason instanceof InsuranceServiceError
+              ? insuranceResult.reason.message
+              : "Không thể xác thực thông tin bảo hiểm y tế.",
+        });
+      }
     } catch (error) {
-      setMessage(getError(error, "Không thể tải tình trạng phòng."));
+      setMessage(getError(error, "Không thể tải thông tin lịch hẹn."));
     } finally {
       setRoutingLoading(false);
     }
@@ -116,7 +156,7 @@ export function ReceptionCheckinScreen() {
 
       <div className="grid gap-6 xl:grid-cols-[0.72fr_1.28fr]">
         <div className="space-y-6">
-          <PortalSection title="Tra cứu người bệnh" description="Tìm theo mã lịch, UUID lịch, mã y tế, họ tên hoặc số điện thoại.">
+          <PortalSection title="Tra cứu người bệnh" description="Tìm theo mã bảo hiểm y tế, họ tên hoặc số điện thoại.">
             <form className="space-y-4 p-5" onSubmit={submitSearch}>
               <div className="space-y-2">
                 <Label htmlFor="reception-date">Ngày khám</Label>
@@ -126,7 +166,7 @@ export function ReceptionCheckinScreen() {
                 <Label htmlFor="reception-search">Thông tin tra cứu</Label>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input id="reception-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="VD: APT-12AB34CD, BN001, 090..." className="pl-9" />
+                  <Input id="reception-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tên bệnh nhân, mã BHYT hoặc số điện thoại..." className="pl-9" />
                 </div>
               </div>
               <Button type="submit" className="w-full"><Search />Tra cứu</Button>
@@ -141,10 +181,10 @@ export function ReceptionCheckinScreen() {
                   {items.map((item) => (
                     <button key={item.uuid} type="button" onClick={() => void selectAppointment(item)} className={cn("w-full p-4 text-left transition-colors hover:bg-slate-50", selectedUuid === item.uuid && "bg-cyan-50")}>
                       <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0"><p className="font-semibold text-[#173b57]">{item.patientName}</p><p className="mt-1 text-xs text-muted-foreground">{item.code} · {item.medicalCode || "Chưa có mã y tế"}</p></div>
+                        <div className="min-w-0"><p className="font-semibold text-[#173b57]">{item.patientName}</p><p className="mt-1 text-xs text-muted-foreground">{formatDateTime(item.appointmentDate)}</p></div>
                         <AppointmentStatus status={item.status} />
                       </div>
-                      <p className="mt-2 text-sm text-muted-foreground">{formatDateTime(item.appointmentDate)} · {appointmentTarget(item)}</p>
+                      <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{item.note || "Không có ghi chú"}</p>
                     </button>
                   ))}
                 </div>
@@ -162,12 +202,13 @@ export function ReceptionCheckinScreen() {
               <div>
                 <div className="grid gap-4 border-b p-5 sm:grid-cols-2 lg:grid-cols-3">
                   <Fact label="Người bệnh" value={routing.appointment.patientName} />
-                  <Fact label="Mã y tế" value={routing.appointment.medicalCode || "Chưa có"} />
                   <Fact label="Số điện thoại" value={routing.appointment.phone || "Chưa có"} />
                   <Fact label="Giờ khám" value={formatDateTime(routing.appointment.appointmentDate)} />
                   <Fact label="Nội dung" value={appointmentTarget(routing.appointment)} />
                   <Fact label="Ghi chú" value={routing.appointment.note || "Không có"} />
                 </div>
+
+                <InsuranceDetails state={insuranceState} />
 
                 <div className="p-5">
                   <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="font-semibold text-[#173b57]">Tình trạng phòng trong ca</h3><p className="mt-1 text-xs text-muted-foreground">Đang chờ: đã check-in; tải ca: lịch đã xác nhận và đang xử lý.</p></div><BedDouble className="size-5 text-primary" /></div>
@@ -195,13 +236,51 @@ export function ReceptionCheckinScreen() {
       {message && !routing ? <p role="status" className={cn("border px-4 py-3 text-sm font-medium", message.includes("thành công") ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-red-200 bg-red-50 text-red-700")}>{message}</p> : null}
 
       <PortalSection title="Hàng chờ check-in" description={`${queue.length} lịch đã xác nhận đang chờ quầy tiếp nhận`}>
-        {queue.length ? <div className="overflow-x-auto"><table className="w-full min-w-[46rem] text-left text-sm"><thead><tr className="border-b bg-slate-50 text-xs uppercase text-muted-foreground">{["Mã lịch", "Bệnh nhân", "Giờ hẹn", "Nội dung", "Trạng thái"].map((label) => <th key={label} className="px-5 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{queue.map((item) => <tr key={item.uuid} className="cursor-pointer transition-colors hover:bg-slate-50" onClick={() => void selectAppointment(item)}><td className="px-5 py-4 font-medium text-primary">{item.code}</td><td className="px-5 py-4">{item.patientName}<span className="block text-xs text-muted-foreground">{item.medicalCode}</span></td><td className="px-5 py-4">{formatDateTime(item.appointmentDate)}</td><td className="px-5 py-4">{appointmentTarget(item)}</td><td className="px-5 py-4"><AppointmentStatus status={item.status} /></td></tr>)}</tbody></table></div> : <EmptyState message="Không có lịch đã xác nhận nào đang chờ check-in." />}
+        {queue.length ? <div className="overflow-x-auto"><table className="w-full min-w-[42rem] text-left text-sm"><thead><tr className="border-b bg-slate-50 text-xs uppercase text-muted-foreground">{["Tên bệnh nhân", "Ngày hẹn", "Ghi chú", "Trạng thái"].map((label) => <th key={label} className="px-5 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{queue.map((item) => <tr key={item.uuid} className="cursor-pointer transition-colors hover:bg-slate-50" onClick={() => void selectAppointment(item)}><td className="px-5 py-4 font-medium text-[#173b57]">{item.patientName}</td><td className="px-5 py-4">{formatDateTime(item.appointmentDate)}</td><td className="max-w-80 whitespace-normal px-5 py-4 text-muted-foreground">{item.note || "Không có ghi chú"}</td><td className="px-5 py-4"><AppointmentStatus status={item.status} /></td></tr>)}</tbody></table></div> : <EmptyState message="Không có lịch đã xác nhận nào đang chờ check-in." />}
       </PortalSection>
     </div>
   );
 }
 
 function Fact({ label, value }: { label: string; value: string }) { return <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1.5 text-sm font-medium">{value}</p></div>; }
+
+function InsuranceDetails({ state }: { state: InsuranceState }) {
+  if (state.status === "loading") {
+    return <div className="border-b p-5"><LoadingState label="Đang xác thực bảo hiểm y tế" /></div>;
+  }
+  if (state.status === "error") {
+    return <div className="border-b p-5"><ErrorState message={state.message} /></div>;
+  }
+  if (state.status === "idle") {
+    return <div className="border-b p-5"><p className="text-sm text-muted-foreground">Người bệnh chưa có thông tin bảo hiểm y tế.</p></div>;
+  }
+
+  const { medical, patient } = state.data;
+  return (
+    <section className="border-b p-5">
+      <h3 className="font-semibold text-[#173b57]">Thông tin bảo hiểm y tế</h3>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Fact label="Mã BHYT" value={medical.insuranceCardCode} />
+        <Fact label="Họ và tên" value={patient.name} />
+        <Fact label="Giới tính" value={getInsuranceGender(patient.gender)} />
+        <Fact label="Ngày sinh" value={patient.birthDate || "Chưa có"} />
+        <Fact label="CCCD" value={patient.identityCardCode || "Chưa có"} />
+        <Fact label="Định danh" value={medical.refCode || "Chưa có"} />
+        <Fact label="Ngày bắt đầu hiệu lực" value={medical.validFrom || "Chưa có"} />
+        <Fact label="Ngày kết thúc hiệu lực" value={medical.validTo || "-"} />
+        <div className="sm:col-span-2 lg:col-span-3">
+          <Fact label="Địa chỉ" value={patient.address || "Chưa có"} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function getInsuranceGender(gender: Gender) {
+  if (gender === Gender.Male) return "Nam";
+  if (gender === Gender.Female) return "Nữ";
+  return "Khác";
+}
 
 function AppointmentStatus({ status }: { status: ReceptionAppointment["status"] }) {
   const config = {

@@ -69,3 +69,7 @@ export function canChangeAppointment(item: AppointmentPresentation, now: number)
     item.appointment.status === AppointmentStatus.Approved;
   return editable && item.appointment.appointmentAt.getTime() - now >= 86_400_000;
 }
+
+export function canEditAppointment(item: AppointmentPresentation) {
+  return item.appointment.status === AppointmentStatus.Pending;
+}

@@ -19,6 +19,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import {
+  BookingInsuranceField,
+  getInsuranceCardCode,
+} from "@/components/booking/booking-insurance-field";
 import { genderOptions } from "@/lib/auth/options";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
 import { SafeMarkdown } from "@/components/shared/safe-markdown";
@@ -298,8 +302,8 @@ function SelectedTargetBookingFlow({ type }: { type: BookingType }) {
       showError("Thông tin chưa hợp lệ", "Họ và tên tối đa 100 ký tự.");
       return;
     }
-    if (medicalCode.trim().length > 50) {
-      showError("Thông tin chưa hợp lệ", "Mã y tế tối đa 50 ký tự.");
+    if (medicalCode.trim().length > 4096) {
+      showError("Thông tin chưa hợp lệ", "Dữ liệu mã bảo hiểm y tế tối đa 4096 ký tự.");
       return;
     }
     if (!date || !time) {
@@ -457,7 +461,7 @@ function SelectedTargetBookingFlow({ type }: { type: BookingType }) {
                 hospital={selectedHospital}
               patientName={patientName.trim()}
               gender={getGenderLabel(gender)}
-              medicalCode={medicalCode.trim()}
+              medicalCode={getInsuranceCardCode(medicalCode)}
               appointmentAt={toAppointmentIso(date, time)}
               note={note}
               isSubmitting={isSubmitting}
@@ -744,16 +748,11 @@ function BookingForm({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="hospital-medical-code">Mã y tế</Label>
-          <Input
-            id="hospital-medical-code"
-            value={medicalCode}
-            maxLength={50}
-            placeholder="Nhập mã y tế"
-            onChange={(event) => onMedicalCodeChange(event.target.value)}
-          />
-        </div>
+        <BookingInsuranceField
+          id="hospital-medical-code"
+          value={medicalCode}
+          onChange={onMedicalCodeChange}
+        />
       </div>
 
       <div className="mt-6 space-y-6">

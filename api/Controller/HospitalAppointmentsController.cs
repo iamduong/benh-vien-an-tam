@@ -24,8 +24,8 @@ public sealed class HospitalAppointmentsController(HospitalAppointmentsService s
     [HttpGet]
     public async Task<IActionResult> GetAppointments(
         Guid hospitalUuid,
-        [FromQuery] DateTime? from = null,
-        [FromQuery] DateTime? to = null,
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
         [FromQuery] AppointmentStatus? status = null,
         [FromQuery] string? search = null,
         [FromQuery] int page = 1,

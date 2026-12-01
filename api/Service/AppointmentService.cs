@@ -197,6 +197,8 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
             {
                 appointment.Uuid,
                 appointment.PatientName,
+                appointment.PatientPhone,
+                appointment.PatientBirthdate,
                 appointment.Gender,
                 appointment.Note,
                 appointment.MedicalCode,
@@ -469,6 +471,23 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         var room = appointment.RoomUuid.HasValue
             ? await dbContext.Rooms.AsNoTracking().FirstOrDefaultAsync(item => item.Uuid == appointment.RoomUuid, cancellationToken)
             : null;
+        var medicalServices = await (
+            from appointmentService in dbContext.AppointmentMedicalServices.AsNoTracking()
+            join medicalService in dbContext.MedicalServices.AsNoTracking()
+                on appointmentService.MedicalServiceUuid equals medicalService.Uuid
+            where appointmentService.AppointmentUuid == appointment.Uuid && medicalService.DeletedAt == null
+            select new
+            {
+                appointmentService.Uuid,
+                medicalService.Name,
+                appointmentService.Description,
+                appointmentService.Price,
+                appointmentService.Status
+            }).ToListAsync(cancellationToken);
+        var prescriptionUuid = await dbContext.Prescriptions.AsNoTracking()
+            .Where(item => item.AppointmentUuid == appointment.Uuid && item.DeletedAt == null)
+            .Select(item => (Guid?)item.Uuid)
+            .FirstOrDefaultAsync(cancellationToken);
         return new
         {
             type = "hospital",
@@ -494,7 +513,10 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
             hospitalName = hospital?.Name ?? "Cơ sở y tế",
             hospitalSlug = hospital?.Slug ?? string.Empty,
             targetSlug = doctor?.Slug ?? hospital?.Slug ?? string.Empty,
-            roomName = room?.Name ?? string.Empty
+            roomName = room?.Name ?? string.Empty,
+            doctorName = doctor?.Name,
+            medicalServices,
+            prescriptionUuid
         };
     }
 
@@ -555,49 +577,53 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         UpdateAppointmentRequest request,
         CancellationToken cancellationToken = default)
     {
+        var accountUuid = User.GetAccountUuid();
+        if (!accountUuid.HasValue)
+            return Unauthorized(new { code = "UNAUTHORIZED", message = "Phiên đăng nhập không hợp lệ." });
+        var patientUuid = await GetPatientUuidAsync(accountUuid.Value, cancellationToken);
+        if (!patientUuid.HasValue) return Forbid();
+
         var appointment = await dbContext.Appointments
-            .Where(x => x.Uuid == id && x.DeletedAt == null)
+            .Where(x => x.Uuid == id && x.PatientUuid == patientUuid && x.DeletedAt == null)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (appointment is null)
-            return NotFound(new { message = "Appointment not found", error = "Resource does not exist" });
+            return NotFound(new { code = "NOT_FOUND", message = "Không tìm thấy lịch hẹn." });
+        if (appointment.Status != AppointmentStatus.Pending)
+            return Conflict(new { code = "NOT_EDITABLE", message = "Chỉ có thể cập nhật lịch hẹn đang chờ xác nhận." });
 
-        appointment.PatientName = request.PatientName ?? appointment.PatientName;
+        var appointmentAtUtc = request.AppointmentDate.ToUniversalTime();
+        if (appointmentAtUtc <= DateTime.UtcNow)
+            return UnprocessableEntity(new { code = "INVALID_DATE", message = "Thời gian khám phải sau thời điểm hiện tại." });
+        var localAppointment = TimeZoneInfo.ConvertTimeFromUtc(appointmentAtUtc, GetVietnamTimeZone());
+        var localTime = TimeOnly.FromDateTime(localAppointment);
+        var timeSlot = await dbContext.TimeWorkings.AsNoTracking()
+            .Where(item => item.DeletedAt == null && item.Status == BaseStatus.Active
+                && item.DayOfWeek == (int)localAppointment.DayOfWeek
+                && item.StartTime <= localTime && item.EndTime > localTime)
+            .OrderBy(item => item.StartTime)
+            .Select(item => (Guid?)item.Uuid)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!timeSlot.HasValue)
+            return UnprocessableEntity(new { code = "OUTSIDE_WORKING_HOURS", message = "Thời gian nằm ngoài giờ làm việc." });
+        if (await HasAppointmentConflictAsync(appointment, appointmentAtUtc, cancellationToken))
+            return Conflict(new { code = "SLOT_CONFLICT", message = "Thời gian này vừa không còn khả dụng. Vui lòng chọn thời gian khác." });
+
+        appointment.PatientName = request.PatientName.Trim();
+        appointment.PatientPhone = request.PatientPhone.Trim();
+        appointment.PatientBirthdate = request.PatientBirthdate?.ToUniversalTime();
         appointment.Gender = request.Gender;
-        appointment.MedicalCode = request.MedicalCode ?? appointment.MedicalCode;
-        appointment.Note = request.Note ?? appointment.Note;
-        appointment.AppointmentDate = request.AppointmentDate != default ? request.AppointmentDate : appointment.AppointmentDate;
-        appointment.TimeSlot = request.TimeSlot ?? appointment.TimeSlot;
-        appointment.PatientUuid = request.PatientUuid ?? appointment.PatientUuid;
-        appointment.DoctorUuid = request.DoctorUuid ?? appointment.DoctorUuid;
-        appointment.RoomUuid = request.RoomUuid ?? appointment.RoomUuid;
-        appointment.TotalPrice = request.TotalPrice.HasValue ? request.TotalPrice.Value : appointment.TotalPrice;
+        appointment.MedicalCode = request.MedicalCode.Trim();
+        appointment.Note = request.Note.Trim();
+        if (appointment.AppointmentDate != appointmentAtUtc) appointment.RoomUuid = null;
+        appointment.AppointmentDate = appointmentAtUtc;
+        appointment.TimeSlot = timeSlot;
         appointment.UpdatedAt = DateTime.UtcNow;
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var response = new AppointmentResponse
-        {
-            Uuid = appointment.Uuid,
-            PatientName = appointment.PatientName,
-            Gender = appointment.Gender.ToString(),
-            MedicalCode = appointment.MedicalCode,
-            Note = appointment.Note,
-            AppointmentDate = appointment.AppointmentDate,
-            TimeSlot = appointment.TimeSlot,
-            Status = appointment.Status.ToString(),
-            PatientUuid = appointment.PatientUuid,
-            HospitalUuid = appointment.HospitalUuid,
-            DoctorUuid = appointment.DoctorUuid,
-            RoomUuid = appointment.RoomUuid,
-            DoctorNote = appointment.DoctorNote,
-            TotalPrice = appointment.TotalPrice,
-            IsPaid = appointment.IsPaid,
-            CreatedAt = appointment.CreatedAt,
-            UpdatedAt = appointment.UpdatedAt
-        };
-
-        return Ok(new { message = "Updated successfully", data = response });
+        var presentation = await BuildPatientPresentationAsync(id, accountUuid.Value, cancellationToken);
+        return Ok(new { message = "Cập nhật lịch hẹn thành công.", data = presentation });
     }
 
     public async Task<IActionResult> DeleteAppointment(Guid id, CancellationToken cancellationToken = default)

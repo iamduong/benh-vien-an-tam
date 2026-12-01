@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarClock, CalendarPlus, LoaderCircle } from "lucide-react";
+import { ArrowLeft, CalendarPlus, LoaderCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,11 +8,14 @@ import { useAuth } from "@/components/auth/auth-provider";
 import {
   AppointmentStatusBadge,
   canChangeAppointment,
+  canEditAppointment,
   getAppointmentTargetLabel,
   getAppointmentTypeLabel,
   getPublicTargetHref,
 } from "@/components/appointments/appointment-ui";
+import { AppointmentPrescriptionSection } from "@/components/appointments/appointment-prescription-section";
 import { AppointmentReviewSection } from "@/components/appointments/appointment-review-section";
+import { BookingInsuranceField, getInsuranceCardCode } from "@/components/booking/booking-insurance-field";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
 import { useToast } from "@/components/toast/toast-context";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -27,8 +30,17 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { genderOptions } from "@/lib/auth/options";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { getVietnamToday, toAppointmentIso } from "@/lib/booking/working-hours";
-import { displayText, formatAppointmentDateTime } from "@/lib/format";
+import { displayText, formatAppointmentDateTime, formatPrice } from "@/lib/format";
 import type { AsyncState } from "@/lib/http/response";
 import {
   AppointmentServiceError,
@@ -36,6 +48,7 @@ import {
 } from "@/lib/services/appointment/AppointmentService";
 import { cn } from "@/lib/utils";
 import type { AppointmentPresentation, Availability } from "@/types/appointments";
+import { AppointmentStatus, Gender } from "@/types/models";
 
 type AvailabilityState =
   | { status: "idle" }
@@ -109,6 +122,7 @@ function DetailContent({
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const appointment = item.appointment;
   const canChange = canChangeAppointment(item, currentTime);
+  const canEdit = canEditAppointment(item);
   const rebookParams = new URLSearchParams({
     hospital: appointment.hospitalUuid,
     rebook: appointment.uuid,
@@ -140,10 +154,6 @@ function DetailContent({
           </div>
           <AppointmentStatusBadge status={appointment.status} />
         </div>
-        <div className="mt-6 rounded-xl border-l-4 border-l-primary bg-muted/40 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Thời gian khám</p>
-          <p className="mt-1 text-lg font-bold">{formatAppointmentDateTime(appointment.appointmentAt)}</p>
-        </div>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
           <Link href={getPublicTargetHref(item)} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>
             Xem {getAppointmentTargetLabel(item.type).toLocaleLowerCase("vi-VN")}
@@ -157,49 +167,51 @@ function DetailContent({
               Đặt lịch tái khám
             </Link>
           ) : null}
-          {canChange ? (
+          {canEdit || canChange ? (
             <AppointmentActions
               item={item}
               accountUuid={accountUuid}
               onUpdate={onUpdate}
+              canEdit={canEdit}
+              canCancel={canChange}
             />
           ) : null}
         </div>
-        {!canChange && appointment.status !== "Done" ? (
+        {!canEdit && !canChange && appointment.status !== "Done" ? (
           <p className="mt-4 text-sm text-muted-foreground">
             Lịch đã kết thúc, đã hủy hoặc còn dưới 24 giờ nên chỉ có thể xem.
           </p>
         ) : null}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <DetailSection title="Thông tin khám">
+      <div className="mt-6 space-y-6">
+        <DetailSection title="Thông tin phiếu đặt lịch">
           <DetailField label="Người khám" value={appointment.patientName} />
           <DetailField label="Giới tính" value={getGenderLabel(appointment.gender)} />
-          <DetailField label="Mã y tế" value={appointment.medicalCode} />
+          <DetailField label="Số điện thoại" value={appointment.patientPhone || "Chưa cập nhật"} />
+          <DetailField label="Ngày sinh" value={appointment.patientBirthdate ? formatDate(appointment.patientBirthdate) : "Chưa cập nhật"} />
+          <DetailField label="Mã bảo hiểm y tế" value={getInsuranceCardCode(appointment.medicalCode)} />
           <DetailField label="Ghi chú" value={displayText(appointment.note)} />
-        </DetailSection>
-        <DetailSection title="Địa điểm và trạng thái">
-          <DetailField label="Cơ sở y tế" value={item.hospitalName} />
-          <DetailField label="Phòng" value={item.roomName || "Chưa phân phòng"} />
+          <DetailField label="Trạng thái" value={getStatusLabel(appointment.status)} />
+          <DetailField label="Thời gian khám" value={formatAppointmentDateTime(appointment.appointmentAt)} />
           <DetailField label="Ngày tạo" value={formatAppointmentDateTime(appointment.createdAt)} />
           <DetailField label="Cập nhật lần cuối" value={formatAppointmentDateTime(appointment.updatedAt)} />
         </DetailSection>
+
+        <DetailSection title="Thông tin khám">
+          <DetailField label="Bệnh viện" value={item.hospitalName} />
+          <DetailField label="Bác sĩ" value={getDoctorName(item)} />
+          <DetailField label="Phòng" value={item.roomName || "Chưa phân phòng"} />
+        </DetailSection>
+
+        <MedicalServicesSection item={item} />
+        <AppointmentPrescriptionSection prescriptionUuid={item.prescriptionUuid} />
       </div>
 
       {appointment.status === "Done" ? (
         <AppointmentReviewSection appointmentUuid={appointment.uuid} />
       ) : null}
 
-      <details className="mt-6 rounded-xl border bg-card p-5 text-sm">
-        <summary className="cursor-pointer font-semibold">Thông tin định danh</summary>
-        <dl className="mt-4 grid gap-3 break-all text-muted-foreground sm:grid-cols-2">
-          <DetailField label="accountUuid" value={appointment.accountUuid} />
-          <DetailField label="hospitalUuid" value={appointment.hospitalUuid} />
-          <DetailField label="roomUuid" value={appointment.roomUuid} />
-          {typeof (appointment as { doctorUuid?: unknown }).doctorUuid === "string" ? <DetailField label="doctorUuid" value={(appointment as { doctorUuid: string }).doctorUuid} /> : null}
-        </dl>
-      </details>
     </>
   );
 }
@@ -208,26 +220,35 @@ function AppointmentActions({
   item,
   accountUuid,
   onUpdate,
+  canEdit,
+  canCancel,
 }: {
   item: AppointmentPresentation;
   accountUuid: string;
   onUpdate: (item: AppointmentPresentation) => void;
+  canEdit: boolean;
+  canCancel: boolean;
 }) {
   const { success, error: showError } = useToast();
-  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
+  const [patientName, setPatientName] = useState(item.appointment.patientName);
+  const [patientPhone, setPatientPhone] = useState(item.appointment.patientPhone ?? "");
+  const [patientBirthdate, setPatientBirthdate] = useState(() => item.appointment.patientBirthdate ? toVietnamDate(item.appointment.patientBirthdate) : "");
+  const [gender, setGender] = useState<Gender>(item.appointment.gender);
+  const [medicalCode, setMedicalCode] = useState(item.appointment.medicalCode);
+  const [note, setNote] = useState(item.appointment.note);
+  const [date, setDate] = useState(() => toVietnamDate(item.appointment.appointmentAt));
+  const [time, setTime] = useState(() => toVietnamTime(item.appointment.appointmentAt));
   const [availability, setAvailability] = useState<AvailabilityState>({ status: "idle" });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const actionLock = useRef(false);
 
   useEffect(() => {
-    if (!rescheduleOpen || !date) return;
+    if (!editOpen || !date) return;
     const controller = new AbortController();
     let active = true;
     const key = date;
-    const minimumTimestamp = Date.now() + 86_400_000;
     appointmentService
       .getAvailability(
         {
@@ -247,8 +268,9 @@ function AppointmentActions({
               slots: response.data.slots.map((slot) => ({
                 ...slot,
                 isAvailable:
-                  slot.isAvailable &&
-                  new Date(slot.appointmentAt).getTime() >= minimumTimestamp,
+                  slot.isAvailable ||
+                  (date === toVietnamDate(item.appointment.appointmentAt) &&
+                    slot.time === toVietnamTime(item.appointment.appointmentAt)),
               })),
             },
           });
@@ -261,22 +283,41 @@ function AppointmentActions({
       active = false;
       controller.abort();
     };
-  }, [accountUuid, date, item.appointment.hospitalUuid, rescheduleOpen]);
+  }, [accountUuid, date, editOpen, item.appointment.appointmentAt, item.appointment.hospitalUuid]);
 
-  async function reschedule() {
-    if (!date || !time || actionLock.current) return;
+  function openEditor() {
+    setPatientName(item.appointment.patientName);
+    setPatientPhone(item.appointment.patientPhone ?? "");
+    setPatientBirthdate(item.appointment.patientBirthdate ? toVietnamDate(item.appointment.patientBirthdate) : "");
+    setGender(item.appointment.gender);
+    setMedicalCode(item.appointment.medicalCode);
+    setNote(item.appointment.note);
+    setDate(toVietnamDate(item.appointment.appointmentAt));
+    setTime(toVietnamTime(item.appointment.appointmentAt));
+    setAvailability({ status: "idle" });
+    setEditOpen(true);
+  }
+
+  async function updateAppointment() {
+    if (!patientName.trim() || !isValidPhone(patientPhone) || !patientBirthdate || !medicalCode.trim() || !date || !time || actionLock.current) return;
     actionLock.current = true;
     setIsSubmitting(true);
     try {
-      const response = await appointmentService.reschedule(item.appointment.uuid, {
-        accountUuid: accountUuid,
-        appointmentAt: toAppointmentIso(date, time),
+      await appointmentService.update(item.appointment.uuid, {
+        patientName: patientName.trim(),
+        patientPhone: patientPhone.trim(),
+        patientBirthdate: new Date(`${patientBirthdate}T00:00:00+07:00`).toISOString(),
+        gender,
+        medicalCode: medicalCode.trim(),
+        note: note.trim(),
+        appointmentDate: toAppointmentIso(date, time),
       });
+      const response = await appointmentService.getDetail(item.appointment.uuid, accountUuid);
       onUpdate(response.data);
-      success("Đổi lịch thành công", "Đã đổi thời gian lịch hẹn thành công.");
-      setRescheduleOpen(false);
+      success("Cập nhật thành công", "Thông tin lịch hẹn đã được cập nhật.");
+      setEditOpen(false);
     } catch (error) {
-      showError("Không thể đổi lịch", getActionError(error));
+      showError("Không thể cập nhật lịch hẹn", getActionError(error));
     } finally {
       actionLock.current = false;
       setIsSubmitting(false);
@@ -308,41 +349,60 @@ function AppointmentActions({
 
   return (
     <>
-      <Button type="button" className="w-full sm:w-auto" onClick={() => setRescheduleOpen(true)}>
-        <CalendarClock aria-hidden="true" />Đổi lịch
-      </Button>
-      <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={() => setCancelOpen(true)}>Hủy lịch</Button>
+      {canEdit ? (
+        <Button type="button" className="w-full sm:w-auto" onClick={openEditor}>
+          <Pencil aria-hidden="true" />Cập nhật lịch hẹn
+        </Button>
+      ) : null}
+      {canCancel ? <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={() => setCancelOpen(true)}>Hủy lịch</Button> : null}
 
-      <Dialog open={rescheduleOpen} onOpenChange={setRescheduleOpen}>
-        <DialogContent>
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Chọn thời gian khám mới</DialogTitle>
-            <DialogDescription>Mỗi lịch chỉ được đổi một lần và thao tác phải thực hiện trước giờ khám ít nhất 24 giờ.</DialogDescription>
+            <DialogTitle>Cập nhật lịch hẹn</DialogTitle>
+            <DialogDescription>Bạn có thể sửa thông tin khi phiếu đặt lịch vẫn đang chờ xác nhận.</DialogDescription>
           </DialogHeader>
-          <div className="mt-5 space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="reschedule-date">Ngày khám mới</Label>
-              <Input id="reschedule-date" type="date" min={getVietnamToday()} max={addDays(getVietnamToday(), 14)} value={date} onChange={(event) => { setDate(event.target.value); setTime(""); }} />
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="edit-appointment-name">Họ và tên người khám</Label>
+              <Input id="edit-appointment-name" value={patientName} maxLength={100} onChange={(event) => setPatientName(event.target.value)} />
             </div>
-            {date && (availability.status === "idle" || availability.key !== date) ? <LoadingState label="Đang tải thời gian khả dụng" /> : null}
-            {availability.status === "error" && availability.key === date ? <ErrorState message={availability.message} /> : null}
-            {availability.status === "success" && availability.key === date ? (
-              availableSlots.length ? (
-                <div>
-                  <p className="text-sm font-medium">Chọn giờ</p>
-                  <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                    {availableSlots.map((slot) => (
-                      <Button key={slot.appointmentAt} type="button" variant={time === slot.time ? "default" : "outline"} onClick={() => setTime(slot.time)}>{slot.time}</Button>
-                    ))}
-                  </div>
-                </div>
-              ) : <EmptyState message="Ngày này chưa có thời gian phù hợp cách hiện tại ít nhất 24 giờ." />
-            ) : null}
+            <div className="space-y-2">
+              <Label htmlFor="edit-appointment-phone">Số điện thoại</Label>
+              <Input id="edit-appointment-phone" type="tel" value={patientPhone} onChange={(event) => setPatientPhone(event.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-appointment-birthdate">Ngày sinh</Label>
+              <Input id="edit-appointment-birthdate" type="date" max={getVietnamToday()} value={patientBirthdate} onChange={(event) => setPatientBirthdate(event.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-appointment-gender">Giới tính</Label>
+              <Select items={genderOptions} value={gender} onValueChange={(value) => setGender(value as Gender)}>
+                <SelectTrigger id="edit-appointment-gender" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{genderOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <BookingInsuranceField id="edit-appointment-insurance" value={medicalCode} onChange={setMedicalCode} />
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="edit-appointment-note">Mô tả / ghi chú</Label>
+              <Textarea id="edit-appointment-note" value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="edit-appointment-date">Ngày khám</Label>
+              <Input id="edit-appointment-date" type="date" min={getVietnamToday()} max={addDays(getVietnamToday(), 14)} value={date} onChange={(event) => { setDate(event.target.value); setTime(""); }} />
+            </div>
+            <div className="sm:col-span-2">
+              {date && (availability.status === "idle" || availability.key !== date) ? <LoadingState label="Đang tải thời gian khả dụng" /> : null}
+              {availability.status === "error" && availability.key === date ? <ErrorState message={availability.message} /> : null}
+              {availability.status === "success" && availability.key === date ? availableSlots.length ? (
+                <div><p className="text-sm font-medium">Giờ khám</p><div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">{availableSlots.map((slot) => <Button key={slot.appointmentAt} type="button" variant={time === slot.time ? "default" : "outline"} onClick={() => setTime(slot.time)}>{slot.time}</Button>)}</div></div>
+              ) : <EmptyState message="Ngày này không còn giờ khám khả dụng." /> : null}
+            </div>
           </div>
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" disabled={isSubmitting} />}>Đóng</DialogClose>
-            <Button type="button" disabled={!time || isSubmitting} onClick={reschedule}>
-              {isSubmitting ? <><LoaderCircle aria-hidden="true" className="animate-spin" />Đang đổi lịch...</> : "Xác nhận đổi lịch"}
+            <DialogClose render={<Button type="button" variant="outline" disabled={isSubmitting} />}>Hủy</DialogClose>
+            <Button type="button" disabled={!patientName.trim() || !isValidPhone(patientPhone) || !patientBirthdate || !medicalCode.trim() || !time || isSubmitting} onClick={updateAppointment}>
+              {isSubmitting ? <><LoaderCircle aria-hidden="true" className="animate-spin" />Đang lưu...</> : "Lưu thay đổi"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -371,6 +431,32 @@ function DetailSection({ title, children }: { title: string; children: React.Rea
   return <section className="rounded-xl border bg-card p-5"><h2 className="text-lg font-bold">{title}</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2">{children}</dl></section>;
 }
 
+function MedicalServicesSection({ item }: { item: AppointmentPresentation }) {
+  const services = item.medicalServices ?? [];
+  return (
+    <section className="rounded-xl border bg-card p-5">
+      <h2 className="text-lg font-bold">Danh sách dịch vụ khám</h2>
+      {services.length ? (
+        <div className="mt-4 divide-y rounded-lg border">
+          {services.map((service) => (
+            <div key={service.uuid} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 className="font-semibold">{service.name}</h3>
+                {service.description ? <p className="mt-1 text-sm text-muted-foreground">{service.description}</p> : null}
+              </div>
+              <div className="shrink-0 text-sm font-semibold">
+                {service.price == null ? "" : formatPrice(service.price)}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-muted-foreground">Chưa có dịch vụ khám được ghi nhận.</p>
+      )}
+    </section>
+  );
+}
+
 function DetailField({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0"><dt className="text-xs font-medium text-muted-foreground">{label}</dt><dd className="mt-1 break-words text-sm font-semibold leading-6">{value}</dd></div>;
 }
@@ -379,6 +465,53 @@ function getGenderLabel(value: string) {
   if (value === "Male") return "Nam";
   if (value === "Female") return "Nữ";
   return "Khác";
+}
+
+function getDoctorName(item: AppointmentPresentation) {
+  if (item.doctorName) return item.doctorName;
+  if (item.type === "doctor") return item.targetName;
+  return "Chưa phân bác sĩ";
+}
+
+function getStatusLabel(status: AppointmentStatus) {
+  if (status === AppointmentStatus.Pending) return "Chờ duyệt";
+  if (status === AppointmentStatus.Approved) return "Đã duyệt";
+  if (status === AppointmentStatus.Unconfirmed) return "Không xác nhận";
+  if (status === AppointmentStatus.CheckedIn) return "Đã check-in";
+  if (status === AppointmentStatus.InProgress) return "Đang khám bệnh";
+  if (status === AppointmentStatus.Done) return "Đã hoàn thành";
+  return "Đã hủy";
+}
+
+function toVietnamDate(value: Date) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(value);
+}
+
+function toVietnamTime(value: Date) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(value);
+}
+
+function formatDate(value: Date) {
+  return new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(value);
+}
+
+function isValidPhone(value: string) {
+  return /^(?:\+84|0)(?:3|5|7|8|9)\d{8}$/.test(value.trim());
 }
 
 function getActionError(error: unknown) {

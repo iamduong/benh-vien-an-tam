@@ -81,6 +81,8 @@ export type CreateWalkInAppointmentRequest =
 type AppointmentViewBase = {
   uuid: string;
   patientName: string;
+  patientPhone?: string;
+  patientBirthdate?: Date | null;
   gender: Gender;
   note: string;
   medicalCode: string;
@@ -110,6 +112,17 @@ export type AppointmentPresentation = AppointmentConfirmation & {
   hospitalSlug: string;
   targetSlug: string;
   roomName: string;
+  doctorName?: string | null;
+  medicalServices?: AppointmentMedicalService[];
+  prescriptionUuid?: string | null;
+};
+
+export type AppointmentMedicalService = {
+  uuid: string;
+  name: string;
+  description?: string | null;
+  price?: number | null;
+  status?: string | null;
 };
 
 export type AppointmentListQuery = {
@@ -127,6 +140,16 @@ export type AppointmentList = PaginatedData<AppointmentPresentation>;
 export type RescheduleAppointmentRequest = {
   accountUuid: string;
   appointmentAt: string;
+};
+
+export type UpdatePatientAppointmentRequest = {
+  patientName: string;
+  patientPhone: string;
+  patientBirthdate: string | null;
+  gender: Gender;
+  medicalCode: string;
+  note: string;
+  appointmentDate: string;
 };
 
 export type CancelAppointmentRequest = {
