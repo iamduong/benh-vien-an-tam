@@ -16,7 +16,7 @@ export default function InternalLoginPage() {
         Sử dụng tài khoản công việc đã được quản trị viên cấp.
       </p>
       <div className="mt-8">
-        <InternalAuthForm mode="login" />
+        <InternalAuthForm />
       </div>
     </section>
   );

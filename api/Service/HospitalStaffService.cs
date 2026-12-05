@@ -7,6 +7,7 @@ using api.Model.Enum;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace api.Service;
 
@@ -30,16 +31,20 @@ public sealed class HospitalStaffService(
             return Forbid();
 
         var canUpdate = await CanManageStaff(hospitalUuid, PermissionAction.Update, cancellationToken);
+        var canCreate = await CanManageStaff(hospitalUuid, PermissionAction.Create, cancellationToken);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var roles = await GetStaffRoles(cancellationToken);
+        var roleOptions = roles.Values.OrderBy(role => role.Name).Select(role => new { role.Uuid, role.Name, IsDoctor = IsDoctorRole(role) });
         if (roles.Count == 0)
             return Ok(new
             {
                 message = "Fetched successfully",
                 data = Array.Empty<HospitalStaffResponse>(),
                 canUpdate,
+                canCreate,
+                roles = roleOptions,
                 pagination = new { page, pageSize, totalCount = 0, totalPages = 0 }
             });
 
@@ -56,6 +61,10 @@ public sealed class HospitalStaffService(
             .ToListAsync(cancellationToken);
 
         var accountIds = accounts.Select(account => account.Uuid).ToArray();
+        // Account administration already uses these profiles for non-doctor staff names.
+        var staffNames = await dbContext.PatientProfiles.AsNoTracking()
+            .Where(profile => profile.AccountUuid.HasValue && accountIds.Contains(profile.AccountUuid.Value))
+            .ToDictionaryAsync(profile => profile.AccountUuid!.Value, profile => profile.Name, cancellationToken);
         var doctors = await dbContext.DoctorProfiles
             .AsNoTracking()
             .Where(doctor =>
@@ -94,7 +103,8 @@ public sealed class HospitalStaffService(
             {
                 AccountUuid = account.Uuid,
                 DoctorUuid = doctor?.Uuid,
-                DisplayName = doctor?.Name ?? account.Phone,
+                DisplayName = doctor?.Name ?? StaffDisplayName(staffNames.GetValueOrDefault(account.Uuid), account.Phone),
+                HasStaffNameProfile = staffNames.ContainsKey(account.Uuid),
                 Phone = account.Phone,
                 RoleUuid = role.Uuid,
                 RoleName = role.Name,
@@ -123,6 +133,8 @@ public sealed class HospitalStaffService(
             message = "Fetched successfully",
             data = items.Skip((page - 1) * pageSize).Take(pageSize),
             canUpdate,
+            canCreate,
+            roles = roleOptions,
             pagination = new
             {
                 page,
@@ -141,6 +153,9 @@ public sealed class HospitalStaffService(
         if (!await CanManageStaff(hospitalUuid, PermissionAction.Create, cancellationToken))
             return Forbid();
 
+        if (Encoding.UTF8.GetByteCount(request.Password) > 72)
+            return BadRequest(new { error = "INVALID_STAFF_PASSWORD" });
+
         var hospital = await dbContext.Hospitals
             .FirstOrDefaultAsync(item =>
                 item.Uuid == hospitalUuid && item.DeletedAt == null,
@@ -148,19 +163,19 @@ public sealed class HospitalStaffService(
         if (hospital is null)
             return NotFound(new { message = "Hospital not found", error = "Resource does not exist" });
 
-        var phone = request.Phone.Trim();
-        if (await dbContext.Accounts.AnyAsync(account => account.Phone == phone, cancellationToken))
-            return Conflict(new { message = "Phone number is already in use", error = "PHONE_ALREADY_EXISTS" });
+        var phone = NormalizePhone(request.Phone);
+        if (await PhoneInUse(phone, null, cancellationToken))
+            return PhoneConflict();
 
         var roles = await GetStaffRoles(cancellationToken);
         if (!roles.TryGetValue(request.RoleUuid, out var selectedRole))
             return BadRequest(new { message = "Staff role is invalid", error = "INVALID_STAFF_ROLE" });
 
+        var name = request.Name?.Trim();
         Department? department = null;
         if (IsDoctorRole(selectedRole))
         {
-            if (string.IsNullOrWhiteSpace(request.Name) ||
-                request.Name.Trim().Length < 2 ||
+            if (string.IsNullOrEmpty(name) || name.Length < 2 ||
                 string.IsNullOrWhiteSpace(request.Specialty) ||
                 request.Specialty.Trim().Length < 2 ||
                 !request.DepartmentUuid.HasValue)
@@ -192,8 +207,8 @@ public sealed class HospitalStaffService(
                 Uuid = Guid.NewGuid(),
                 AccountUuid = account.Uuid,
                 Avatar = "/images/doctor-placeholder.svg",
-                Slug = $"{ToSlug(request.Name!)}-{account.Uuid.ToString("N")[..8]}",
-                Name = request.Name!.Trim(),
+                Slug = $"{ToSlug(name!)}-{account.Uuid.ToString("N")[..8]}",
+                Name = name!,
                 Specialty = request.Specialty!.Trim(),
                 DepartmentDisplay = department!.Name,
                 Introduction = "Hồ sơ bác sĩ mới.",
@@ -217,11 +232,123 @@ public sealed class HospitalStaffService(
             });
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        if (!await SaveStaff(cancellationToken)) return PhoneConflict();
 
         var response = ToResponse(account, selectedRole, doctor, department);
         return StatusCode(StatusCodes.Status201Created,
             new { message = "Created successfully", data = response });
+    }
+
+    public async Task<IActionResult> UpdateStaff(Guid hospitalUuid, Guid accountUuid, UpdateHospitalStaffRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanManageStaff(hospitalUuid, PermissionAction.Update, cancellationToken)) return Forbid();
+
+        var account = await FindStaffAccount(hospitalUuid, accountUuid, cancellationToken);
+        if (account is null) return StaffNotFound();
+
+        var roles = await GetStaffRoles(cancellationToken);
+        if (!roles.TryGetValue(request.RoleUuid, out var role))
+            return BadRequest(new { error = "INVALID_STAFF_ROLE" });
+
+        var doctorRole = IsDoctorRole(role);
+        var staffProfile = await dbContext.PatientProfiles.SingleOrDefaultAsync(item => item.AccountUuid == accountUuid, cancellationToken);
+        var name = request.Name?.Trim();
+        if ((doctorRole || staffProfile is not null) && (string.IsNullOrEmpty(name) || name.Length < 2))
+            return BadRequest(new { error = "STAFF_NAME_REQUIRED" });
+
+        var phone = NormalizePhone(request.Phone);
+        if (await PhoneInUse(phone, accountUuid, cancellationToken)) return PhoneConflict();
+
+        var now = DateTime.UtcNow;
+        var doctor = await dbContext.DoctorProfiles.SingleOrDefaultAsync(item => item.AccountUuid == accountUuid, cancellationToken);
+        Department? department = null;
+        if (doctorRole && (doctor is null || doctor.DeletedAt.HasValue || doctor.HospitalUuid != hospitalUuid))
+        {
+            var specialty = request.Specialty?.Trim();
+            if (string.IsNullOrEmpty(specialty) || specialty.Length < 2 || request.DepartmentUuid is not Guid departmentUuid)
+                return BadRequest(new { error = "DOCTOR_PROFILE_REQUIRED" });
+
+            department = await FindAssignedDepartment(hospitalUuid, departmentUuid, cancellationToken);
+            if (department is null) return BadRequest(new { error = "DEPARTMENT_NOT_ASSIGNED" });
+
+            if (doctor is null)
+            {
+                doctor = new DoctorProfile
+                {
+                    Uuid = Guid.NewGuid(), AccountUuid = accountUuid, CreatedAt = now,
+                    Avatar = "/images/doctor-placeholder.svg", Slug = $"{ToSlug(name!)}-{accountUuid:N}",
+                    Introduction = "Hồ sơ bác sĩ mới.", Expertise = specialty
+                };
+                dbContext.DoctorProfiles.Add(doctor);
+            }
+            doctor.Specialty = specialty;
+            doctor.DepartmentDisplay = department.Name;
+            doctor.HospitalUuid = hospitalUuid;
+            doctor.DeletedAt = null;
+            doctor.Workplace = await dbContext.Hospitals.Where(item => item.Uuid == hospitalUuid)
+                .Select(item => item.Name).SingleAsync(cancellationToken);
+            if (!await dbContext.DoctorDepartments.AnyAsync(item => item.DoctorUuid == doctor.Uuid &&
+                item.DepartmentUuid == departmentUuid, cancellationToken))
+                dbContext.DoctorDepartments.Add(new DoctorDepartment
+                {
+                    Uuid = Guid.NewGuid(), DoctorUuid = doctor.Uuid, DepartmentUuid = departmentUuid
+                });
+        }
+        else if (doctorRole && doctor is not null)
+        {
+            var links = await dbContext.DoctorDepartments.AsNoTracking()
+                .Where(item => item.DoctorUuid == doctor.Uuid).OrderBy(item => item.Uuid).ToListAsync(cancellationToken);
+            var ids = links.Select(item => item.DepartmentUuid).ToArray();
+            var departments = await dbContext.Departments.AsNoTracking().Where(item => ids.Contains(item.Uuid))
+                .ToDictionaryAsync(item => item.Uuid, cancellationToken);
+            var current = GetCurrentDoctorDepartment(doctor.DepartmentDisplay, links, departments);
+            if (current is not null) department = departments.GetValueOrDefault(current.DepartmentUuid);
+        }
+        else if (doctor is { DeletedAt: null })
+        {
+            if (await dbContext.Appointments.AnyAsync(item => item.DoctorUuid == doctor.Uuid &&
+                item.DeletedAt == null && (item.Status == AppointmentStatus.Pending ||
+                item.Status == AppointmentStatus.Approved || item.Status == AppointmentStatus.CheckedIn ||
+                item.Status == AppointmentStatus.InProgress), cancellationToken))
+                return Conflict(new { error = "DOCTOR_HAS_OPEN_APPOINTMENTS" });
+
+            doctor.DeletedAt = now;
+            doctor.UpdatedAt = now;
+        }
+
+        if (doctorRole && doctor is not null)
+        {
+            doctor.Name = name!;
+            doctor.UpdatedAt = now;
+        }
+        else if (staffProfile is not null)
+        {
+            staffProfile.Name = name!;
+        }
+
+        account.Phone = phone;
+        account.RoleUuid = role.Uuid;
+        account.UpdatedAt = now;
+        if (!await SaveStaff(cancellationToken)) return PhoneConflict();
+
+        return Ok(new { message = "Updated successfully", data = ToResponse(account, role, doctorRole ? doctor : null, department, staffProfile) });
+    }
+
+    public async Task<IActionResult> ResetPassword(Guid hospitalUuid, Guid accountUuid, ResetHospitalStaffPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanManageStaff(hospitalUuid, PermissionAction.Update, cancellationToken)) return Forbid();
+        if (Encoding.UTF8.GetByteCount(request.Password) > 72)
+            return BadRequest(new { error = "INVALID_STAFF_PASSWORD" });
+
+        var account = await FindStaffAccount(hospitalUuid, accountUuid, cancellationToken);
+        if (account is null) return StaffNotFound();
+
+        account.Password = passwordHasher.Hash(request.Password);
+        account.UpdatedAt = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { message = "Password reset successfully", data = new { accountUuid, updatedAt = account.UpdatedAt } });
     }
 
     public async Task<IActionResult> UpdateStatus(
@@ -238,7 +365,7 @@ public sealed class HospitalStaffService(
 
         var account = await FindStaffAccount(hospitalUuid, accountUuid, cancellationToken);
         if (account is null)
-            return NotFound(new { message = "Staff account not found", error = "Resource does not exist" });
+            return StaffNotFound();
 
         account.Status = request.Status;
         account.UpdatedAt = DateTime.UtcNow;
@@ -311,7 +438,9 @@ public sealed class HospitalStaffService(
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return Ok(new { message = "Updated successfully", data = ToResponse(account, role, doctor, department) });
+        var staffProfile = await dbContext.PatientProfiles.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.AccountUuid == accountUuid, cancellationToken);
+        return Ok(new { message = "Updated successfully", data = ToResponse(account, role, doctor, department, staffProfile) });
     }
 
     private Task<bool> CanManageStaff(Guid hospitalUuid, PermissionAction action, CancellationToken cancellationToken) =>
@@ -379,7 +508,14 @@ public sealed class HospitalStaffService(
         var roles = await dbContext.Roles
             .Where(role => role.DeletedAt == null &&
                 role.Status == BaseStatus.Active &&
-                role.Scope == AccessScope.Hospital)
+                role.Scope == AccessScope.Hospital &&
+                !(from grant in dbContext.RolePermissions
+                  join permission in dbContext.Permissions on grant.PermissionUuid equals (Guid?)permission.Uuid
+                  where grant.RoleUuid == role.Uuid &&
+                        permission.Description != "Khám chữa bệnh" &&
+                        permission.Description != "Tiếp nhận và điều phối" &&
+                        permission.Description != "Kho thuốc"
+                  select grant.Uuid).Any())
             .ToListAsync(cancellationToken);
         return roles
             .Where(IsSupportedStaffRole)
@@ -393,6 +529,8 @@ public sealed class HospitalStaffService(
             normalized.Contains("warehouse") ||
             normalized.Contains("kho") ||
             normalized.Contains("staff") ||
+            normalized.Contains("reception") ||
+            normalized.Contains("lễ tân") ||
             normalized.Contains("tiếp nhận");
     }
 
@@ -405,12 +543,14 @@ public sealed class HospitalStaffService(
         Account account,
         Role role,
         DoctorProfile? doctor,
-        Department? department) =>
+        Department? department,
+        PatientProfile? staffProfile = null) =>
         new()
         {
             AccountUuid = account.Uuid,
             DoctorUuid = doctor?.Uuid,
-            DisplayName = doctor?.Name ?? account.Phone,
+            DisplayName = doctor?.Name ?? StaffDisplayName(staffProfile?.Name, account.Phone),
+            HasStaffNameProfile = staffProfile is not null,
             Phone = account.Phone,
             RoleUuid = role.Uuid,
             RoleName = role.Name,
@@ -421,6 +561,37 @@ public sealed class HospitalStaffService(
             CreatedAt = account.CreatedAt,
             UpdatedAt = account.UpdatedAt
         };
+
+    private static string StaffDisplayName(string? name, string phone) =>
+        string.IsNullOrWhiteSpace(name) ? phone : name;
+
+    private static string NormalizePhone(string phone) =>
+        phone.StartsWith("+84", StringComparison.Ordinal) ? $"0{phone[3..]}" : phone;
+
+    private Task<bool> PhoneInUse(string phone, Guid? exceptAccount, CancellationToken cancellationToken)
+    {
+        var international = $"+84{phone[1..]}";
+        return dbContext.Accounts.AnyAsync(account => (account.Phone == phone || account.Phone == international) &&
+            account.Uuid != exceptAccount, cancellationToken);
+    }
+
+    private async Task<bool> SaveStaff(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Account_Phone" })
+        {
+            return false;
+        }
+    }
+
+    private IActionResult PhoneConflict() => Conflict(new { error = "PHONE_ALREADY_EXISTS" });
+
+    private IActionResult StaffNotFound() => NotFound(new { error = "STAFF_NOT_FOUND" });
 
     private static string ToSlug(string value)
     {
