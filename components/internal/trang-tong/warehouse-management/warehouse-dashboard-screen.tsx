@@ -186,6 +186,7 @@ function inventoryByUnit(inventory: WarehouseInventory[]) {
 }
 
 function TicketStatus({ status }: { status: WarehouseTicket["status"] }) {
+  if (status === "Rejected") return <StatusPill tone="red">Đã từ chối</StatusPill>;
   return <StatusPill tone={status === "Confirmed" ? "green" : status === "Cancelled" ? "red" : "amber"}>{status === "Confirmed" ? "Đã xác nhận" : status === "Cancelled" ? "Đã hủy" : "Chờ xác nhận"}</StatusPill>;
 }
 

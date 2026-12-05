@@ -36,10 +36,25 @@ public sealed class HospitalStaffController(HospitalStaffService service) : Cont
         Guid hospitalUuid,
         CreateHospitalStaffRequest request,
         CancellationToken cancellationToken = default) => await Service.CreateStaff(hospitalUuid, request, cancellationToken);
+
+    [HttpPut("{accountUuid:guid}")]
+    public Task<IActionResult> UpdateStaff(Guid hospitalUuid, Guid accountUuid, UpdateHospitalStaffRequest request,
+        CancellationToken cancellationToken) => Service.UpdateStaff(hospitalUuid, accountUuid, request, cancellationToken);
+
+    [HttpPut("{accountUuid:guid}/password")]
+    public Task<IActionResult> ResetPassword(Guid hospitalUuid, Guid accountUuid, ResetHospitalStaffPasswordRequest request,
+        CancellationToken cancellationToken) => Service.ResetPassword(hospitalUuid, accountUuid, request, cancellationToken);
     [HttpPut("{accountUuid:guid}/status")]
     public async Task<IActionResult> UpdateStatus(
         Guid hospitalUuid,
         Guid accountUuid,
         UpdateHospitalStaffStatusRequest request,
         CancellationToken cancellationToken = default) => await Service.UpdateStatus(hospitalUuid, accountUuid, request, cancellationToken);
+
+    [HttpPut("{accountUuid:guid}/department")]
+    public Task<IActionResult> UpdateDoctorDepartment(
+        Guid hospitalUuid,
+        Guid accountUuid,
+        UpdateHospitalStaffDepartmentRequest request,
+        CancellationToken cancellationToken) => Service.UpdateDoctorDepartment(hospitalUuid, accountUuid, request, cancellationToken);
 }

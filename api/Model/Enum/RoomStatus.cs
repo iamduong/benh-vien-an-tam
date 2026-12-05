@@ -4,5 +4,6 @@ public enum RoomStatus
 {
     Available,
     Occupied,
-    Maintenance
+    Maintenance,
+    Disabled
 }

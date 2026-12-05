@@ -1,11 +1,15 @@
 import { httpClient } from "@/lib/http/client";
 import type { ApiResponse, PaginatedData } from "@/lib/http/response";
-import { BaseStatus, type Guid } from "@/types/models";
+import { BaseStatus, type Gender, type Guid } from "@/types/models";
 
 export type HospitalStaffMember = {
   accountUuid: Guid;
   doctorUuid: Guid | null;
   DisplayName: string;
+  hasStaffNameProfile: boolean;
+  email: string | null;
+  gender: Gender | null;
+  birthdate: string | null;
   phone: string;
   roleUuid: Guid;
   RoleName: string;
@@ -25,13 +29,25 @@ export type HospitalStaffQuery = {
   pageSize?: number;
 };
 
-export type CreateHospitalStaffRequest = {
+export type HospitalStaffRole = { uuid: Guid; name: string; isDoctor: boolean };
+
+export type HospitalStaffDetails = {
   phone: string;
-  password: string;
   roleUuid: Guid;
   name?: string;
   specialty?: string;
   departmentUuid?: Guid;
+  email?: string;
+  gender?: Gender;
+  birthdate?: string;
+};
+
+export type CreateHospitalStaffRequest = HospitalStaffDetails & { password: string };
+
+type StaffPage = PaginatedData<HospitalStaffMember> & {
+  canUpdate: boolean;
+  canCreate: boolean;
+  roles: HospitalStaffRole[];
 };
 
 export type HospitalStaffStatusResult = {
@@ -44,6 +60,10 @@ type StaffApiDto = {
   accountUuid: Guid;
   doctorUuid: Guid | null;
   displayName: string;
+  hasStaffNameProfile: boolean;
+  email: string | null;
+  gender: Gender | null;
+  birthdate: string | null;
   phone: string;
   roleUuid: Guid;
   roleName: string;
@@ -58,6 +78,9 @@ type StaffApiDto = {
 type StaffListApiResponse = {
   message: string;
   data: StaffApiDto[];
+  canUpdate: boolean;
+  canCreate: boolean;
+  roles: HospitalStaffRole[];
   pagination: {
     page: number;
     pageSize: number;
@@ -85,7 +108,7 @@ export class StaffService {
     hospitalUuid: Guid,
     query: HospitalStaffQuery = {},
     signal?: AbortSignal,
-  ): Promise<ApiResponse<PaginatedData<HospitalStaffMember>>> {
+  ): Promise<ApiResponse<StaffPage>> {
     const response = await httpClient.get<StaffListApiResponse>(
       `/hospitals/${encodeURIComponent(hospitalUuid)}/staff`,
       { params: query, signal },
@@ -98,6 +121,9 @@ export class StaffService {
         PageSize: response.data.pagination.pageSize,
         TotalItems: response.data.pagination.totalCount,
         TotalPages: response.data.pagination.totalPages,
+        canUpdate: response.data.canUpdate === true,
+        canCreate: response.data.canCreate === true,
+        roles: response.data.roles,
       },
     };
   }
@@ -108,14 +134,7 @@ export class StaffService {
   ): Promise<ApiResponse<HospitalStaffMember>> {
     const response = await httpClient.post<StaffApiResponse>(
       `/hospitals/${encodeURIComponent(hospitalUuid)}/staff`,
-      {
-        phone: request.phone,
-        password: request.password,
-        roleUuid: request.roleUuid,
-        name: request.name,
-        specialty: request.specialty,
-        departmentUuid: request.departmentUuid,
-      },
+      request,
     );
     return {
       message: response.data.message,
@@ -141,6 +160,34 @@ export class StaffService {
       },
     };
   }
+
+  async update(hospitalUuid: Guid, accountUuid: Guid, request: HospitalStaffDetails) {
+    const { data } = await httpClient.put<StaffApiResponse>(
+      `/hospitals/${encodeURIComponent(hospitalUuid)}/staff/${encodeURIComponent(accountUuid)}`,
+      request,
+    );
+    return toStaffMember(data.data);
+  }
+
+  async resetPassword(hospitalUuid: Guid, accountUuid: Guid, password: string) {
+    const { data } = await httpClient.put<ApiResponse<{ updatedAt: string }>>(
+      `/hospitals/${encodeURIComponent(hospitalUuid)}/staff/${encodeURIComponent(accountUuid)}/password`,
+      { password },
+    );
+    return new Date(data.data.updatedAt);
+  }
+
+  async updateDoctorDepartment(
+    hospitalUuid: Guid,
+    accountUuid: Guid,
+    departmentUuid: Guid,
+  ): Promise<ApiResponse<HospitalStaffMember>> {
+    const { data } = await httpClient.put<StaffApiResponse>(
+      `/hospitals/${encodeURIComponent(hospitalUuid)}/staff/${encodeURIComponent(accountUuid)}/department`,
+      { departmentUuid },
+    );
+    return { message: data.message, data: toStaffMember(data.data) };
+  }
 }
 
 function toStaffMember(staff: StaffApiDto): HospitalStaffMember {
@@ -148,6 +195,10 @@ function toStaffMember(staff: StaffApiDto): HospitalStaffMember {
     accountUuid: staff.accountUuid,
     doctorUuid: staff.doctorUuid,
     DisplayName: staff.displayName,
+    hasStaffNameProfile: staff.hasStaffNameProfile === true,
+    email: staff.email,
+    gender: staff.gender,
+    birthdate: staff.birthdate,
     phone: staff.phone,
     roleUuid: staff.roleUuid,
     RoleName: staff.roleName,

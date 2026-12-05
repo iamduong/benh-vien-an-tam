@@ -558,9 +558,9 @@ export function TicketForm({
   );
 }
 
-export function TicketDetail({ ticket, isImport, busy, onClose, onPrint, onEdit, onConfirm, onCancelTicket }: { ticket: WarehouseTicket; isImport: boolean; busy: boolean; onClose: () => void; onPrint: () => void; onEdit?: () => void; onConfirm?: () => void; onCancelTicket?: () => void }) {
+export function TicketDetail({ ticket, isImport, busy, onClose, onPrint, onEdit, onConfirm, onCancelTicket, cancelLabel = "Hủy" }: { ticket: WarehouseTicket; isImport: boolean; busy: boolean; onClose: () => void; onPrint: () => void; onEdit?: () => void; onConfirm?: () => void; onCancelTicket?: () => void; cancelLabel?: string }) {
   return (
-    <PortalSection title={`Chi tiết ${ticketCode(ticket, isImport)}`} description="Thông tin đối chiếu phiếu và các mặt hàng" action={<div className="flex flex-wrap gap-2">{onEdit ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onEdit}><Pencil />Chỉnh sửa</Button> : null}{onConfirm ? <Button type="button" size="sm" disabled={busy} onClick={onConfirm}><Check />Duyệt</Button> : null}{onCancelTicket ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onCancelTicket}>Hủy</Button> : null}<Button type="button" size="sm" variant="outline" onClick={onPrint}><FileDown />Xuất PDF</Button><Button type="button" size="icon-sm" variant="ghost" aria-label="Đóng chi tiết" onClick={onClose}><X /></Button></div>}>
+    <PortalSection title={`Chi tiết ${ticketCode(ticket, isImport)}`} description="Thông tin đối chiếu phiếu và các mặt hàng" action={<div className="flex flex-wrap gap-2">{onEdit ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onEdit}><Pencil />Chỉnh sửa</Button> : null}{onConfirm ? <Button type="button" size="sm" disabled={busy} onClick={onConfirm}><Check />Duyệt</Button> : null}{onCancelTicket ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onCancelTicket}>{cancelLabel}</Button> : null}<Button type="button" size="sm" variant="outline" onClick={onPrint}><FileDown />Xuất PDF</Button><Button type="button" size="icon-sm" variant="ghost" aria-label="Đóng chi tiết" onClick={onClose}><X /></Button></div>}>
       <div className="grid gap-4 border-b p-5 sm:grid-cols-2 lg:grid-cols-4">
         <Detail label="Mã phiếu" value={ticketCode(ticket, isImport)} mono />
         <Detail label={isImport ? "Nhà cung cấp" : "Xuất từ"} value={isImport ? ticket.providerName || "—" : "Kho thuốc bệnh viện"} />
@@ -627,10 +627,11 @@ function Detail({ label, value, mono = false }: { label: string; value: string; 
 }
 
 function TicketStatus({ status }: { status: WarehouseTicket["status"] }) {
-  return <StatusPill tone={status === "Confirmed" ? "green" : status === "Cancelled" ? "red" : "amber"}>{ticketStatusLabel(status)}</StatusPill>;
+  return <StatusPill tone={status === "Confirmed" ? "green" : status === "Cancelled" || status === "Rejected" ? "red" : "amber"}>{ticketStatusLabel(status)}</StatusPill>;
 }
 
 function ticketStatusLabel(status: WarehouseTicket["status"]) {
+  if (status === "Rejected") return "Từ chối";
   return status === "Confirmed" ? "Đã xác nhận" : status === "Cancelled" ? "Đã hủy" : "Chờ xác nhận";
 }
 

@@ -4,7 +4,7 @@ import { isAxiosError } from "axios";
 import { Search, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { PortalPageHeader, PortalSection, StatusPill } from "@/components/internal/portal-ui";
+import { INTERNAL_PAGE_SIZE, PortalPageHeader, PortalPagination, PortalSection, StatusPill } from "@/components/internal/portal-ui";
 import { WeeklySchedule } from "@/components/internal/trang-tong/working-hours-screens";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { doctorService } from "@/lib/services/doctor/DoctorService";
 import { hospitalService } from "@/lib/services/hospital/HospitalService";
 import { hospitalWorkingService, type HospitalWorkingSlot } from "@/lib/services/hospital/HospitalWorkingService";
 import { roomService } from "@/lib/services/hospital/RoomService";
-import type { DoctorProfile, Room } from "@/types/models";
+import { RoomStatus, type DoctorProfile, type Room } from "@/types/models";
 
 const dayNames = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 type LoadState = { status: "loading" } | { status: "error"; message: string } | {
@@ -30,6 +30,8 @@ export function DoctorShiftAssignmentScreen() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [doctorSearch, setDoctorSearch] = useState("");
+  const [draftDoctorSearch, setDraftDoctorSearch] = useState("");
+  const [doctorPage, setDoctorPage] = useState(1);
   const [doctorUuid, setDoctorUuid] = useState("");
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -45,14 +47,23 @@ export function DoctorShiftAssignmentScreen() {
         hospitalWorkingService.getBranchWorkings(controller.signal),
         doctorScheduleService.getAll(undefined, controller.signal),
       ]);
+      const [doctorPages, roomPages] = await Promise.all([
+        Promise.all(Array.from({ length: Math.max(0, doctorResponse.data.TotalPages - 1) }, (_, index) =>
+          doctorService.getAll({ hospital: hospital.uuid, page: index + 2, pageSize: 100 }, controller.signal),
+        )),
+        Promise.all(Array.from({ length: Math.max(0, roomResponse.data.TotalPages - 1) }, (_, index) =>
+          roomService.getAll(hospital.uuid, { page: index + 2, pageSize: 100 }, controller.signal),
+        )),
+      ]);
       if (!active) return;
-      const doctors = doctorResponse.data.Items;
+      const doctors = [...doctorResponse.data.Items, ...doctorPages.flatMap((page) => page.data.Items)];
+      const rooms = [...roomResponse.data.Items, ...roomPages.flatMap((page) => page.data.Items)];
       const selectedDoctorUuid = doctors[0]?.uuid ?? "";
       const schedules = scheduleResponse.data;
       setState({
         status: "success",
         doctors,
-        rooms: roomResponse.data.Items,
+        rooms: rooms.filter((room) => room.status === RoomStatus.Available || room.status === RoomStatus.Occupied),
         workings: workingResponse.data.assignedWorkings,
         schedules,
       });
@@ -76,6 +87,11 @@ export function DoctorShiftAssignmentScreen() {
   }, [data?.doctors, doctorSearch]);
   const selectedDoctor = data?.doctors.find((doctor) => doctor.uuid === doctorUuid);
   const selectedWorkings = (data?.workings ?? []).filter((item) => selections[item.workingUuid]);
+  const safeDoctorPage = Math.min(doctorPage, Math.max(1, Math.ceil(filteredDoctors.length / INTERNAL_PAGE_SIZE)));
+  const paginatedDoctors = filteredDoctors.slice((safeDoctorPage - 1) * INTERNAL_PAGE_SIZE, safeDoctorPage * INTERNAL_PAGE_SIZE);
+  const hasUnavailableRoom = selectedWorkings.some((working) =>
+    !data?.rooms.some((room) => room.uuid === selections[working.workingUuid]),
+  );
 
   function selectDoctor(uuid: string) {
     setDoctorUuid(uuid);
@@ -95,7 +111,7 @@ export function DoctorShiftAssignmentScreen() {
   }
 
   async function saveSchedule() {
-    if (!doctorUuid || !selectedWorkings.length || selectedWorkings.some((working) => !selections[working.workingUuid])) return;
+    if (!doctorUuid || !selectedWorkings.length || hasUnavailableRoom) return;
     setSaving(true);
     setMessage("");
     try {
@@ -137,16 +153,26 @@ export function DoctorShiftAssignmentScreen() {
       ) : null}
 
       <PortalSection title="Chọn bác sĩ" description={`${filteredDoctors.length} bác sĩ phù hợp`}>
-        <div className="border-b bg-slate-50 p-4">
-          <label className="relative block max-w-md">
+        <form className="flex flex-wrap gap-2 border-b bg-slate-50 p-4" onSubmit={(event) => {
+          event.preventDefault();
+          setDoctorSearch(draftDoctorSearch);
+          setDoctorPage(1);
+        }}>
+          <label className="relative min-w-48 flex-1 sm:max-w-md">
             <span className="sr-only">Lọc bác sĩ</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={doctorSearch} onChange={(event) => setDoctorSearch(event.target.value)} placeholder="Tìm tên, chuyên khoa hoặc nơi làm việc..." className="bg-white pl-9" />
+            <Input value={draftDoctorSearch} onChange={(event) => setDraftDoctorSearch(event.currentTarget.value)} placeholder="Tìm tên, chuyên khoa hoặc nơi làm việc..." className="bg-white pl-9" />
           </label>
-        </div>
-        {filteredDoctors.length ? (
+          <Button type="submit" size="sm">Lọc</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => {
+            setDraftDoctorSearch("");
+            setDoctorSearch("");
+            setDoctorPage(1);
+          }}>Đặt lại</Button>
+        </form>
+        {paginatedDoctors.length ? (
           <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredDoctors.map((doctor) => {
+            {paginatedDoctors.map((doctor) => {
               const selected = doctor.uuid === doctorUuid;
               const assignedCount = state.schedules.filter((schedule) => schedule.doctorUuid === doctor.uuid).length;
               return (
@@ -169,6 +195,7 @@ export function DoctorShiftAssignmentScreen() {
             })}
           </div>
         ) : <EmptyState message="Không tìm thấy bác sĩ phù hợp." />}
+        <PortalPagination page={safeDoctorPage} totalItems={filteredDoctors.length} onPageChange={setDoctorPage} alwaysVisible />
       </PortalSection>
 
       {selectedDoctor ? (
@@ -196,6 +223,9 @@ export function DoctorShiftAssignmentScreen() {
                           <div className="mt-3 space-y-1.5 border-t pt-3">
                             <Label htmlFor={`room-${working.uuid}`}>Phòng làm việc</Label>
                             <select id={`room-${working.uuid}`} value={selections[working.workingUuid]} onChange={(event) => setSelections((current) => ({ ...current, [working.workingUuid]: event.target.value }))} className="h-9 w-full rounded-md border bg-white px-3 text-sm">
+                              {!state.rooms.some((room) => room.uuid === selections[working.workingUuid]) ? (
+                                <option value={selections[working.workingUuid]} disabled>Phòng hiện tại không khả dụng · chọn phòng khác</option>
+                              ) : null}
                               {state.rooms.map((room) => <option key={room.uuid} value={room.uuid}>{room.name}</option>)}
                             </select>
                           </div>
@@ -221,7 +251,7 @@ export function DoctorShiftAssignmentScreen() {
                 />
               ) : <EmptyState message="Bác sĩ chưa có ca làm việc. Chọn ca để vẽ thời khóa biểu." />}
               <div className="flex justify-end border-t bg-slate-50 p-4">
-                <Button type="button" disabled={saving || !selectedWorkings.length || state.rooms.length === 0} onClick={() => void saveSchedule()}>
+                <Button type="button" disabled={saving || !selectedWorkings.length || hasUnavailableRoom} onClick={() => void saveSchedule()}>
                   <Send />{saving ? "Đang lưu..." : "Lưu thời khóa biểu"}
                 </Button>
               </div>

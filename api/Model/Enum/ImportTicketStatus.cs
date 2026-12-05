@@ -4,5 +4,6 @@ public enum ImportTicketStatus
 {
     Pending,
     Confirmed,
-    Cancelled
+    Cancelled,
+    Rejected
 }

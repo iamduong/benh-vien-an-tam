@@ -1,15 +1,16 @@
 "use client";
 
 import {
+  Eye,
   Pencil,
   Plus,
-  RotateCcw,
-  Trash2,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
 
 import { ErrorState, LoadingState } from "@/components/shared/data-state";
+import { SafeMarkdown } from "@/components/shared/safe-markdown";
+import { DetailImage } from "@/components/detail/detail-image";
 import {
   ApiImplementationRequired,
   DetailGrid,
@@ -25,11 +26,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { HospitalWorkingScreen } from "@/components/internal/trang-tong/working-hours-screens";
 import { DoctorShiftAssignmentScreen } from "@/components/internal/trang-tong/doctor-shift-assignment-screen";
 import { HospitalReviewsScreen } from "@/components/internal/trang-tong/hospital-reviews-screen";
 import { BranchAppointmentsScreen } from "@/components/internal/trang-tong/branch-appointments-screen";
 import { InventoryListScreen } from "@/components/internal/trang-tong/warehouse-management";
+import { StockMovementScreen } from "@/components/internal/trang-tong/warehouse-management/screens/stock-movement-screen";
 import { markdownToPlainText } from "@/lib/format";
 import {
   hospitalService,
@@ -39,13 +49,14 @@ import { roomService } from "@/lib/services/hospital/RoomService";
 import {
   staffService,
   type HospitalStaffMember,
+  type HospitalStaffRole,
 } from "@/lib/services/hospital/StaffService";
-import { roleService, type RoleItem } from "@/lib/services/permission/RoleService";
 import { departmentService } from "@/lib/services/department/DepartmentService";
 import { medicalServiceService } from "@/lib/services/medical-service/MedicalServiceService";
+import { uploadService } from "@/lib/services/upload/UploadService";
 import {
   BaseStatus,
-  AccessScope,
+  Gender,
   RoomStatus,
   type Department,
   type Hospital,
@@ -63,7 +74,7 @@ export function BranchScreens({ slug }: { slug: string }) {
     case "nhan-su": return <StaffAccountsScreen />;
     case "lich-hen": return <HospitalAppointmentsScreen />;
     case "don-thuoc": return <HospitalPrescriptionsScreen />;
-    case "kho-thuoc": return <InventoryListScreen />;
+    case "kho-thuoc": return <BranchWarehouseScreen />;
     case "danh-gia": return <HospitalReviewsScreen />;
     case "bao-cao": return <HospitalReportsScreen />;
     case "nhat-ky": return <HospitalAuditScreen />;
@@ -82,9 +93,29 @@ function HospitalDashboard() {
   );
 }
 
+function BranchWarehouseScreen() {
+  const [section, setSection] = useState<"inventory" | "imports" | "exports">("inventory");
+  const sections = { inventory: "Tồn kho", imports: "Phiếu nhập", exports: "Phiếu xuất" } as const;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Kho thuốc chi nhánh">
+        {(["inventory", "imports", "exports"] as const).map((item) => (
+          <Button key={item} type="button" variant={item === section ? "default" : "outline"} aria-pressed={item === section} onClick={() => setSection(item)}>
+            {sections[item]}
+          </Button>
+        ))}
+      </div>
+      {section === "inventory" ? <InventoryListScreen /> : <StockMovementScreen key={section} kind={section} reviewOnly />}
+    </div>
+  );
+}
+
 function HospitalProfileScreen() {
   const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [previewMarkdown, setPreviewMarkdown] = useState(false);
   const [state, setState] = useState<
     | { status: "loading" }
     | {
@@ -96,6 +127,10 @@ function HospitalProfileScreen() {
       }
     | { status: "error"; message: string }
   >({ status: "loading" });
+
+  useEffect(() => () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+  }, [imagePreview]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -167,7 +202,14 @@ function HospitalProfileScreen() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (state.status !== "success") return;
+    if (state.status !== "success" || isSaving) return;
+    const markdownChanged = draft.description.trim() !== hospital.description.trim() ||
+      draft.detailService.trim() !== hospital.detailService.trim();
+    if (markdownChanged && !previewMarkdown) {
+      setPreviewMarkdown(true);
+      setState({ ...state, savedMessage: undefined, saveError: "Hãy kiểm tra bản xem trước Markdown, rồi bấm Lưu thay đổi để xác nhận." });
+      return;
+    }
 
     setIsSaving(true);
     setState((current) =>
@@ -178,17 +220,23 @@ function HospitalProfileScreen() {
 
     const request: HospitalUpdateRequest = {
       image: hospital.image,
-      mapUrl: hospital.mapUrl,
+      mapUrl: draft.mapUrl.trim(),
       slug: draft.slug.trim(),
       name: draft.name.trim(),
       address: draft.address.trim(),
       numberOfRoom: Number(draft.numberOfRoom),
       description: draft.description.trim(),
-      detailService: hospital.detailService,
+      detailService: draft.detailService.trim(),
       workingHour: draft.workingHour.trim(),
     };
 
     try {
+      if (imageFile) {
+        const { data } = await uploadService.uploadImage(imageFile);
+        const url = data.secureUrl ?? data.secureUri ?? data.url ?? data.uri;
+        if (!url) throw new Error("Không thể lấy đường dẫn ảnh đã tải lên.");
+        request.image = url;
+      }
       const response = await hospitalService.updateBranchProfile(
         hospital.uuid,
         request,
@@ -199,6 +247,8 @@ function HospitalProfileScreen() {
         draft: toHospitalProfileDraft(response.data),
         savedMessage: response.message,
       });
+      setImageFile(null);
+      setImagePreview("");
     } catch (error) {
       setState((current) =>
         current.status === "success"
@@ -270,16 +320,24 @@ function HospitalProfileScreen() {
               disabled={isSaving}
             />
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="hospital-description">Mô tả</Label>
-              <Textarea
-                id="hospital-description"
-                rows={6}
-                value={draft.description}
-                onChange={(event) =>
-                  updateDraft("description", event.currentTarget.value)
-                }
-                disabled={isSaving}
-              />
+              <Field label="Đường dẫn bản đồ" value={draft.mapUrl} onChange={(value) => updateDraft("mapUrl", value)} type="url" disabled={isSaving} />
+            </div>
+            <div className="space-y-3 sm:col-span-2">
+              <Button type="button" variant="outline" size="sm" aria-pressed={previewMarkdown} onClick={() => setPreviewMarkdown((value) => !value)}>
+                {previewMarkdown ? "Quay lại soạn thảo" : "Xem trước Markdown"}
+              </Button>
+              {([ ["description", "Mô tả"], ["detailService", "Chi tiết dịch vụ"] ] as const).map(([key, label]) => (
+                <div key={key} className="space-y-2">
+                  <Label htmlFor={`branch-${key}`}>{label}</Label>
+                  {previewMarkdown ? (
+                    <div id={`branch-${key}`} className="min-h-20 rounded-md border p-3 text-sm">
+                      {draft[key].trim() ? <SafeMarkdown content={draft[key]} /> : <p>Chưa có nội dung.</p>}
+                    </div>
+                  ) : (
+                    <Textarea id={`branch-${key}`} rows={6} value={draft[key]} onChange={(event) => updateDraft(key, event.currentTarget.value)} disabled={isSaving} />
+                  )}
+                </div>
+              ))}
             </div>
             {state.savedMessage ? (
               <p
@@ -300,6 +358,17 @@ function HospitalProfileScreen() {
           </div>
         </PortalSection>
         <PortalSection title="Trạng thái xuất bản">
+          <div className="space-y-2 p-5">
+            <div className="relative h-40 overflow-hidden rounded-md">
+              <DetailImage key={imagePreview || hospital.image} src={imagePreview || hospital.image} alt={`Ảnh ${hospital.name}`} fallbackSrc="/images/hospital-campus-placeholder.svg" unoptimized={Boolean(imagePreview)} />
+            </div>
+            <Label htmlFor="branch-image">Ảnh chi nhánh</Label>
+            <Input key={hospital.updatedAt.toISOString()} id="branch-image" type="file" accept="image/*" disabled={isSaving} onChange={(event) => {
+              const file = event.currentTarget.files?.[0] ?? null;
+              setImageFile(file);
+              setImagePreview(file ? URL.createObjectURL(file) : "");
+            }} />
+          </div>
           <DetailGrid>
             <DetailItem label="Trạng thái" value={<StatusPill tone={isActive ? "green" : "amber"}>{isActive ? "Hoạt động" : "Tạm ngưng"}</StatusPill>} />
             <DetailItem label="UUID cơ sở" value={<span className="break-all font-mono text-xs">{hospital.uuid}</span>} />
@@ -361,22 +430,28 @@ function AssignmentsScreen() {
             controller.signal,
           ),
         ]);
+        const [departmentPages, servicePages, assignedDepartmentPages, assignedServicePages] = await Promise.all([
+          fetchRemainingPages(departmentResponse.data.TotalPages, (page) => departmentService.getAll({ page, pageSize: 100, status: BaseStatus.Active }, controller.signal)),
+          fetchRemainingPages(serviceResponse.data.TotalPages, (page) => medicalServiceService.getAll({ page, pageSize: 100 }, controller.signal)),
+          fetchRemainingPages(assignedDepartmentResponse.data.TotalPages, (page) => hospitalService.getAssignedDepartments(hospital.uuid, controller.signal, page)),
+          fetchRemainingPages(assignedServiceResponse.data.TotalPages, (page) => hospitalService.getAssignedMedicalServices(hospital.uuid, controller.signal, page)),
+        ]);
 
         if (!active) return;
 
         const assigned = {
-          departmentUuids: assignedDepartmentResponse.data.Items.map(
+          departmentUuids: [...assignedDepartmentResponse.data.Items, ...assignedDepartmentPages].map(
             (department) => department.uuid,
           ),
-          medicalServiceUuids: assignedServiceResponse.data.Items.map(
+          medicalServiceUuids: [...assignedServiceResponse.data.Items, ...assignedServicePages].map(
             (service) => service.uuid,
           ),
         };
         setState({
           status: "success",
           hospital,
-          departments: departmentResponse.data.Items,
-          services: serviceResponse.data.Items,
+          departments: [...departmentResponse.data.Items, ...departmentPages],
+          services: [...serviceResponse.data.Items, ...servicePages],
           assigned,
           selected: {
             departmentUuids: [...assigned.departmentUuids],
@@ -579,6 +654,7 @@ function AssignmentList({
   disabled: boolean;
   onToggle: (uuid: string) => void;
 }) {
+  const [draftQuery, setDraftQuery] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const filteredItems = items.filter((item) =>
@@ -598,17 +674,27 @@ function AssignmentList({
       title={title}
       description={`${selectedUuids.length}/${items.length} đang áp dụng`}
     >
-      <div className="border-b p-4">
-        <label className="block">
+      <form className="flex flex-wrap gap-2 border-b p-4" onSubmit={(event) => {
+        event.preventDefault();
+        setQuery(draftQuery);
+        setPage(1);
+      }}>
+        <label className="min-w-40 flex-1">
           <span className="sr-only">Tìm {title.toLocaleLowerCase("vi")}</span>
           <Input
-            value={query}
-            onChange={(event) => { setQuery(event.currentTarget.value); setPage(1); }}
+            value={draftQuery}
+            onChange={(event) => setDraftQuery(event.currentTarget.value)}
             placeholder={`Tìm ${title.toLocaleLowerCase("vi")}`}
             className="h-9"
           />
         </label>
-      </div>
+        <Button type="submit" size="sm">Lọc</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => {
+          setDraftQuery("");
+          setQuery("");
+          setPage(1);
+        }}>Đặt lại</Button>
+      </form>
       {filteredItems.length > 0 ? (
         <div className="divide-y">
           {paginatedItems.map((item) => {
@@ -642,13 +728,13 @@ function AssignmentList({
               </label>
             );
           })}
-          <PortalPagination page={safePage} totalItems={filteredItems.length} onPageChange={setPage} />
         </div>
       ) : (
         <p className="p-8 text-center text-sm text-muted-foreground">
           Không tìm thấy {title.toLocaleLowerCase("vi")} phù hợp.
         </p>
       )}
+      <PortalPagination page={safePage} totalItems={filteredItems.length} onPageChange={setPage} alwaysVisible />
     </PortalSection>
   );
 }
@@ -660,6 +746,20 @@ function sameUuidSelection(left: string[], right: string[]) {
   );
 }
 
+async function fetchRemainingPages<T>(totalPages: number, loadPage: (page: number) => Promise<{ data: { Items: T[] } }>) {
+  const responses = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) => loadPage(index + 2)));
+  return responses.flatMap((response) => response.data.Items);
+}
+
+const roomStatuses = {
+  [RoomStatus.Available]: { label: "Khả dụng", tone: "green" },
+  [RoomStatus.Occupied]: { label: "Đang sử dụng", tone: "blue" },
+  [RoomStatus.Maintenance]: { label: "Bảo trì", tone: "amber" },
+  [RoomStatus.Disabled]: { label: "Vô hiệu hóa", tone: "red" },
+} as const;
+
+const emptyRoomFilters = { search: "", status: "all" as RoomStatus | "all" };
+
 export function BranchRoomsScreen() {
   const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
@@ -670,11 +770,8 @@ export function BranchRoomsScreen() {
   const [roomStatus, setRoomStatus] = useState<RoomStatus>(
     RoomStatus.Available,
   );
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<RoomStatus | "all">("all");
-  const [recordFilter, setRecordFilter] = useState<"active" | "deleted" | "all">(
-    "active",
-  );
+  const [draftFilters, setDraftFilters] = useState(emptyRoomFilters);
+  const [filters, setFilters] = useState(emptyRoomFilters);
   const [page, setPage] = useState(1);
   const [state, setState] = useState<
     | { status: "loading" }
@@ -692,7 +789,7 @@ export function BranchRoomsScreen() {
         const hospital = response.data;
         const roomsResponse = await roomService.getAll(
           hospital.uuid,
-          { page: 1, pageSize: 100, includeDeleted: true },
+          { page: 1, pageSize: 100 },
           controller.signal,
         );
         const remainingPages = await Promise.all(
@@ -704,7 +801,6 @@ export function BranchRoomsScreen() {
                 {
                   page: index + 2,
                   pageSize: 100,
-                  includeDeleted: true,
                 },
                 controller.signal,
               ),
@@ -757,26 +853,16 @@ export function BranchRoomsScreen() {
   }
 
   const { hospital, rooms } = state;
-  const activeRooms = rooms.filter((room) => room.deletedAt.getTime() === 0);
-  const atCapacity = activeRooms.length >= hospital.numberOfRoom;
+  const atCapacity = rooms.length >= hospital.numberOfRoom;
   const capacityPercent =
     hospital.numberOfRoom > 0
-      ? Math.min((activeRooms.length / hospital.numberOfRoom) * 100, 100)
+      ? Math.min((rooms.length / hospital.numberOfRoom) * 100, 100)
       : 0;
-  const normalizedSearch = search.trim().toLocaleLowerCase("vi");
-  const visibleRooms = rooms.filter((room) => {
-    const isDeleted = room.deletedAt.getTime() !== 0;
-    const matchesRecord =
-      recordFilter === "all" ||
-      (recordFilter === "deleted" ? isDeleted : !isDeleted);
-    const matchesStatus =
-      statusFilter === "all" || room.status === statusFilter;
-    const matchesSearch =
-      !normalizedSearch ||
-      `${room.name} ${room.uuid}`.toLocaleLowerCase("vi").includes(normalizedSearch);
-
-    return matchesRecord && matchesStatus && matchesSearch;
-  });
+  const normalizedSearch = filters.search.trim().toLocaleLowerCase("vi");
+  const visibleRooms = rooms.filter((room) =>
+    (filters.status === "all" || room.status === filters.status) &&
+    room.name.toLocaleLowerCase("vi").includes(normalizedSearch),
+  );
   const totalPages = Math.max(1, Math.ceil(visibleRooms.length / INTERNAL_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginatedRooms = visibleRooms.slice(
@@ -808,8 +894,8 @@ export function BranchRoomsScreen() {
     try {
       if (editingRoom) {
         const response = await roomService.update(hospital.uuid, editingRoom.uuid, {
-          name: name,
-          status: status,
+          name,
+          status: status !== editingRoom.status ? status : undefined,
         });
         setState((current) =>
           current.status === "success"
@@ -844,183 +930,157 @@ export function BranchRoomsScreen() {
     }
   }
 
-  async function deleteRoom(room: Room) {
+  async function toggleRoom(room: Room) {
     if (state.status !== "success" || isSaving) return;
     setIsSaving(true);
     setMessage("");
 
     try {
-      await roomService.delete(hospital.uuid, room.uuid);
-      const deletedAt = new Date();
+      const enabled = room.status === RoomStatus.Disabled;
+      const { data } = await roomService.update(hospital.uuid, room.uuid, {
+        status: enabled ? RoomStatus.Available : RoomStatus.Disabled,
+      });
       setState((current) =>
         current.status === "success"
           ? {
               ...current,
-              rooms: current.rooms.map((item) =>
-                item.uuid === room.uuid
-                  ? { ...item, deletedAt: deletedAt, updatedAt: deletedAt }
-                  : item,
-              ),
+              rooms: current.rooms.map((item) => item.uuid === data.uuid ? data : item),
             }
           : current,
       );
-      setMessage(`Đã chuyển ${room.name} vào danh sách đã xóa.`);
+      setMessage(enabled ? `Đã kích hoạt ${data.name}.` : `Đã vô hiệu hóa ${data.name}.`);
       if (editingRoom?.uuid === room.uuid) {
         setEditingRoom(null);
         setShowForm(false);
       }
     } catch (error) {
-      setMessage(getRoomError(error, "Không thể xóa phòng. Vui lòng thử lại."));
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function restoreRoom(room: Room) {
-    if (state.status !== "success" || isSaving) return;
-    setIsSaving(true);
-    setMessage("");
-
-    try {
-      const response = await roomService.restore(hospital.uuid, room.uuid);
-      setState((current) =>
-        current.status === "success"
-          ? {
-              ...current,
-              rooms: current.rooms.map((item) =>
-                item.uuid === response.data.uuid ? response.data : item,
-              ),
-            }
-          : current,
-      );
-      setMessage(`Đã khôi phục ${response.data.name}.`);
-    } catch (error) {
-      setMessage(
-        getRoomError(error, "Không thể khôi phục phòng. Vui lòng thử lại."),
-      );
+      setMessage(getRoomError(error, "Không thể đổi trạng thái phòng. Vui lòng thử lại."));
     } finally {
       setIsSaving(false);
     }
   }
 
   const roomRows = paginatedRooms.map((room) => {
-    const isDeleted = room.deletedAt.getTime() !== 0;
-    const status = room.status === RoomStatus.Available
-      ? <StatusPill tone="green">Khả dụng</StatusPill>
-      : room.status === RoomStatus.Occupied
-        ? <StatusPill tone="blue">Đang sử dụng</StatusPill>
-        : <StatusPill tone="amber">Bảo trì</StatusPill>;
+    const status = roomStatuses[room.status];
+    const disabled = room.status === RoomStatus.Disabled;
     return [
-      <div key={`${room.uuid}-name`}><p>{room.name}</p><p className="mt-1 font-mono text-xs font-normal text-muted-foreground">{room.uuid.slice(0, 8)}</p></div>,
-      status,
-      <StatusPill key={`${room.uuid}-record`} tone={isDeleted ? "red" : "green"}>{isDeleted ? "Đã xóa" : "Đang quản lý"}</StatusPill>,
-      new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(room.updatedAt),
-      <div key={`${room.uuid}-actions`} className="flex gap-2">
-        {isDeleted ? (
-          <Button type="button" size="sm" variant="outline" disabled={isSaving || atCapacity} onClick={() => restoreRoom(room)}><RotateCcw />Khôi phục</Button>
-        ) : (
-          <>
-            <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => { setEditingRoom(room); setRoomName(room.name); setRoomStatus(room.status); setShowForm(true); setMessage(""); }}><Pencil />Sửa</Button>
-            <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => deleteRoom(room)}><Trash2 />Xóa</Button>
-          </>
-        )}
+      room.name,
+      <StatusPill key={`${room.uuid}-status`} tone={status.tone}>{status.label}</StatusPill>,
+      formatHospitalDate(room.updatedAt),
+      <div key={`${room.uuid}-actions`} className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => { setEditingRoom(room); setRoomName(room.name); setRoomStatus(room.status); setShowForm(true); setMessage(""); }}><Pencil />Sửa</Button>
+        <Button type="button" size="sm" variant={disabled ? "default" : "outline"} disabled={isSaving} onClick={() => void toggleRoom(room)}>
+          {disabled ? "Kích hoạt" : "Vô hiệu hóa"}
+        </Button>
       </div>,
     ];
   });
 
   return (
     <div className="space-y-6">
-      <PortalPageHeader eyebrow="Vận hành cơ sở" title="Phòng khám" description={`Quản lý phòng của ${hospital.name}; giới hạn lấy từ cấu hình Hospital.numberOfRoom.`} actions={<Button type="button" size="sm" onClick={openCreateForm} disabled={atCapacity || isSaving}><Plus />Thêm phòng</Button>} />
-      <PortalSection title="Sức chứa phòng" description={`${activeRooms.length} phòng đang quản lý trên tối đa ${hospital.numberOfRoom} phòng`}>
+      <PortalPageHeader eyebrow="Vận hành cơ sở" title="Phòng khám" description={hospital.name} actions={<Button type="button" size="sm" onClick={openCreateForm} disabled={atCapacity || isSaving}><Plus />Thêm phòng</Button>} />
+      <PortalSection title="Sức chứa phòng" description={`${rooms.length} trên tối đa ${hospital.numberOfRoom} phòng`}>
         <div className="p-5">
           <div className="mb-2 flex items-center justify-between gap-4 text-sm"><span className="font-medium">Mức sử dụng cấu hình</span><span className={atCapacity ? "font-semibold text-red-600" : "text-muted-foreground"}>{Math.round(capacityPercent)}%</span></div>
           <div className="h-2 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${atCapacity ? "bg-red-500" : "bg-primary"}`} style={{ width: `${capacityPercent}%` }} /></div>
-          <p className="mt-3 text-xs text-muted-foreground">Phòng đã xóa mềm không xuất hiện trong danh sách vận hành và không chiếm sức chứa.</p>
         </div>
       </PortalSection>
       {showForm ? (
-        <PortalSection title={editingRoom ? `Chỉnh sửa ${editingRoom.name}` : "Thêm phòng mới"} description={editingRoom ? "Cập nhật tên và trạng thái vận hành." : `Còn ${Math.max(hospital.numberOfRoom - activeRooms.length, 0)} vị trí có thể tạo.`}>
+        <PortalSection title={editingRoom ? `Chỉnh sửa ${editingRoom.name}` : "Thêm phòng mới"} description={editingRoom ? undefined : `Còn ${Math.max(hospital.numberOfRoom - rooms.length, 0)} vị trí có thể tạo.`}>
           <form onSubmit={handleSubmit} className="grid gap-5 p-5 sm:grid-cols-2">
             <div className="space-y-2"><Label htmlFor="room-name">Tên phòng</Label><Input id="room-name" name="name" maxLength={100} value={roomName} onChange={(event) => setRoomName(event.currentTarget.value)} placeholder="Ví dụ: Phòng khám A2" required disabled={isSaving} /></div>
-            <div className="space-y-2"><Label htmlFor="room-status">Trạng thái</Label><select id="room-status" name="status" value={roomStatus} onChange={(event) => setRoomStatus(event.currentTarget.value as RoomStatus)} disabled={isSaving} className="h-10 w-full rounded-md border px-3 text-sm"><option value={RoomStatus.Available}>Khả dụng</option><option value={RoomStatus.Occupied}>Đang sử dụng</option><option value={RoomStatus.Maintenance}>Bảo trì</option></select></div>
+            <div className="space-y-2">
+              <Label htmlFor="room-status">Trạng thái</Label>
+              <select id="room-status" name="status" value={roomStatus} onChange={(event) => setRoomStatus(event.currentTarget.value as RoomStatus)} disabled={isSaving || editingRoom?.status === RoomStatus.Disabled} className="h-10 w-full rounded-md border px-3 text-sm">
+                {Object.entries(roomStatuses).filter(([value]) => value !== RoomStatus.Disabled || editingRoom?.status === RoomStatus.Disabled)
+                  .map(([value, status]) => <option key={value} value={value}>{status.label}</option>)}
+              </select>
+            </div>
             <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={isSaving || (!editingRoom && atCapacity)}>{isSaving ? "Đang lưu..." : editingRoom ? "Lưu thay đổi" : "Thêm phòng"}</Button><Button type="button" variant="outline" disabled={isSaving} onClick={() => { setShowForm(false); setEditingRoom(null); setRoomName(""); setRoomStatus(RoomStatus.Available); }}>Hủy</Button></div>
           </form>
         </PortalSection>
       ) : null}
       {message ? <p role={message.startsWith("Không thể") ? "alert" : "status"} className={`border px-4 py-3 text-sm ${message.startsWith("Không thể") ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{message}</p> : null}
-      <PortalSection title="Danh sách phòng" description={`${activeRooms.length} phòng đang quản lý`}>
-        <div className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-3">
-          <label className="sm:col-span-1">
-            <span className="sr-only">Tìm theo tên hoặc mã phòng</span>
+      <PortalSection title="Danh sách phòng">
+        <form className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-2" onSubmit={(event) => {
+          event.preventDefault();
+          setFilters(draftFilters);
+          setPage(1);
+        }}>
+          <label>
+            <span className="sr-only">Tìm theo tên phòng</span>
             <Input
-              value={search}
-              onChange={(event) => { setSearch(event.currentTarget.value); setPage(1); }}
-              placeholder="Tìm tên hoặc mã phòng"
+              value={draftFilters.search}
+              onChange={(event) => setDraftFilters({ ...draftFilters, search: event.currentTarget.value })}
+              placeholder="Tìm theo tên phòng"
               className="h-9"
             />
           </label>
           <label>
             <span className="sr-only">Lọc theo trạng thái phòng</span>
             <select
-              value={statusFilter}
-              onChange={(event) => {
-                setStatusFilter(event.currentTarget.value as RoomStatus | "all");
-                setPage(1);
-              }}
+              value={draftFilters.status}
+              onChange={(event) => setDraftFilters({ ...draftFilters, status: event.currentTarget.value as RoomStatus | "all" })}
               className="h-9 w-full rounded-md border bg-white px-3 text-sm"
             >
               <option value="all">Tất cả trạng thái</option>
-              <option value={RoomStatus.Available}>Khả dụng</option>
-              <option value={RoomStatus.Occupied}>Đang sử dụng</option>
-              <option value={RoomStatus.Maintenance}>Bảo trì</option>
+              {Object.entries(roomStatuses).map(([value, status]) => <option key={value} value={value}>{status.label}</option>)}
             </select>
           </label>
-          <label>
-            <span className="sr-only">Lọc bản ghi phòng</span>
-            <select
-              value={recordFilter}
-              onChange={(event) => {
-                setRecordFilter(
-                  event.currentTarget.value as "active" | "deleted" | "all",
-                );
-                setPage(1);
-              }}
-              className="h-9 w-full rounded-md border bg-white px-3 text-sm"
-            >
-              <option value="active">Đang quản lý</option>
-              <option value="deleted">Đã xóa</option>
-              <option value="all">Tất cả bản ghi</option>
-            </select>
-          </label>
-        </div>
+          <div className="flex gap-2 sm:col-span-2 sm:justify-end">
+            <Button type="submit" size="sm">Lọc</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => {
+              setDraftFilters(emptyRoomFilters);
+              setFilters(emptyRoomFilters);
+              setPage(1);
+            }}>Đặt lại</Button>
+          </div>
+        </form>
         {roomRows.length > 0 ? (
-          <>
-            <PortalTable caption="Danh sách phòng khám" columns={["Phòng", "Trạng thái", "Bản ghi", "Cập nhật", "Thao tác"]} rows={roomRows} />
-            <PortalPagination page={safePage} totalItems={visibleRooms.length} onPageChange={setPage} />
-          </>
+          <PortalTable caption="Danh sách phòng khám" columns={["Phòng", "Trạng thái", "Cập nhật", "Thao tác"]} rows={roomRows} />
         ) : (
           <p className="p-8 text-center text-sm text-muted-foreground">{rooms.length ? "Không có phòng phù hợp với bộ lọc." : "Chi nhánh chưa có phòng khám nào."}</p>
         )}
+        <PortalPagination page={safePage} totalItems={visibleRooms.length} onPageChange={setPage} alwaysVisible />
       </PortalSection>
     </div>
   );
 }
+
+type StaffFilters = {
+  search: string;
+  role: string;
+  status: BaseStatus | "all";
+};
+
+const emptyStaffFilters: StaffFilters = { search: "", role: "all", status: "all" };
 
 function StaffAccountsScreen() {
   const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [message, setMessage] = useState("");
-  const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<BaseStatus | "all">("all");
+  const [draftFilters, setDraftFilters] = useState(emptyStaffFilters);
+  const [filters, setFilters] = useState(emptyStaffFilters);
   const [page, setPage] = useState(1);
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [roleUuid, setRoleUuid] = useState("");
-  const [doctorName, setDoctorName] = useState("");
+  const [staffName, setStaffName] = useState("");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffGender, setStaffGender] = useState<Gender>(Gender.Other);
+  const [staffBirthdate, setStaffBirthdate] = useState("");
+  const [editingStaff, setEditingStaff] = useState<HospitalStaffMember | null>(null);
+  const [viewingAccountUuid, setViewingAccountUuid] = useState<string | null>(null);
+  const staffNameInput = useRef<HTMLInputElement>(null);
+  const [passwordReset, setPasswordReset] = useState<{ member: HospitalStaffMember; password: string; confirmation: string; error: string } | null>(null);
   const [specialty, setSpecialty] = useState("");
   const [departmentUuid, setDepartmentUuid] = useState("");
+  const [departmentEdit, setDepartmentEdit] = useState<{
+    member: HospitalStaffMember;
+    departmentUuid: string;
+    error: string;
+  } | null>(null);
   const [state, setState] = useState<
     | { status: "loading" }
     | { status: "error"; message: string }
@@ -1029,9 +1089,15 @@ function StaffAccountsScreen() {
         hospital: Hospital;
         staff: HospitalStaffMember[];
         departments: Department[];
-        roles: RoleItem[];
+        roles: HospitalStaffRole[];
+        canUpdate: boolean;
+        canCreate: boolean;
       }
   >({ status: "loading" });
+
+  useEffect(() => {
+    if (showForm) staffNameInput.current?.focus();
+  }, [showForm, editingStaff]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1040,20 +1106,17 @@ function StaffAccountsScreen() {
     hospitalService
       .getBranchProfile(controller.signal)
       .then(async ({ data: hospital }) => {
-        const [staffResponse, departmentsResponse, allRoles] = await Promise.all([
+        const [staffResponse, departmentsResponse] = await Promise.all([
           staffService.getAll(
             hospital.uuid,
             { page: 1, pageSize: 100 },
             controller.signal,
           ),
           hospitalService.getAssignedDepartments(hospital.uuid, controller.signal),
-          roleService.getAll("", BaseStatus.Active, controller.signal),
         ]);
-        const roles = allRoles.filter(
-          (role) => role.scope === AccessScope.Hospital && isStaffRole(role),
-        );
-        const remainingPages = await Promise.all(
-          Array.from(
+        const { roles, canCreate, canUpdate } = staffResponse.data;
+        const [remainingPages, remainingDepartmentPages] = await Promise.all([
+          Promise.all(Array.from(
             { length: Math.max(staffResponse.data.TotalPages - 1, 0) },
             (_, index) =>
               staffService.getAll(
@@ -1061,8 +1124,12 @@ function StaffAccountsScreen() {
                 { page: index + 2, pageSize: 100 },
                 controller.signal,
               ),
-          ),
-        );
+          )),
+          Promise.all(Array.from(
+            { length: Math.max(departmentsResponse.data.TotalPages - 1, 0) },
+            (_, index) => hospitalService.getAssignedDepartments(hospital.uuid, controller.signal, index + 2),
+          )),
+        ]);
 
         if (active) {
           setState({
@@ -1072,11 +1139,16 @@ function StaffAccountsScreen() {
               ...staffResponse.data.Items,
               ...remainingPages.flatMap((page) => page.data.Items),
             ],
-            departments: departmentsResponse.data.Items,
+            departments: [
+              ...departmentsResponse.data.Items,
+              ...remainingDepartmentPages.flatMap((page) => page.data.Items),
+            ],
             roles,
+            canUpdate,
+            canCreate,
           });
           setRoleUuid((current) =>
-            current || roles.find((role) => !isDoctorStaffRole(role))?.uuid || roles[0]?.uuid || "",
+            current || roles.find((role) => !role.isDoctor)?.uuid || roles[0]?.uuid || "",
           );
         }
       })
@@ -1113,12 +1185,16 @@ function StaffAccountsScreen() {
     );
   }
 
-  const { hospital, staff, departments, roles } = state;
-  const normalizedSearch = search.trim().toLocaleLowerCase("vi");
+  const { hospital, staff, departments, roles, canUpdate, canCreate } = state;
+  const viewedStaff = staff.find((member) => member.accountUuid === viewingAccountUuid);
+  const viewedRole = roles.find((role) => role.uuid === viewedStaff?.roleUuid);
+  const isDoctorRole = roles.find((role) => role.uuid === roleUuid)?.isDoctor === true;
+  const needsDoctorProfile = isDoctorRole && !editingStaff?.doctorUuid;
+  const normalizedSearch = filters.search.trim().toLocaleLowerCase("vi");
   const filteredStaff = staff.filter((member) => {
-    const matchesRole = roleFilter === "all" || member.roleUuid === roleFilter;
+    const matchesRole = filters.role === "all" || member.roleUuid === filters.role;
     const matchesStatus =
-      statusFilter === "all" || member.status === statusFilter;
+      filters.status === "all" || member.status === filters.status;
     const searchText =
       `${member.DisplayName} ${member.phone} ${member.RoleName} ${member.DepartmentName ?? ""}`.toLocaleLowerCase("vi");
     return (
@@ -1136,43 +1212,94 @@ function StaffAccountsScreen() {
   function resetForm() {
     setPhone("");
     setPassword("");
-    setRoleUuid(roles.find((role) => !isDoctorStaffRole(role))?.uuid ?? roles[0]?.uuid ?? "");
-    setDoctorName("");
+    setRoleUuid(roles.find((role) => !role.isDoctor)?.uuid ?? roles[0]?.uuid ?? "");
+    setStaffName("");
+    setStaffEmail("");
+    setStaffGender(Gender.Other);
+    setStaffBirthdate("");
+    setEditingStaff(null);
     setSpecialty("");
     setDepartmentUuid("");
   }
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  function editStaff(member: HospitalStaffMember) {
+    setEditingStaff(member);
+    setStaffName(member.DisplayName === member.phone ? "" : member.DisplayName);
+    setStaffEmail(member.email ?? "");
+    setStaffGender(member.gender ?? Gender.Other);
+    setStaffBirthdate(member.birthdate ?? "");
+    setPhone(member.phone);
+    setRoleUuid(member.roleUuid);
+    setPassword("");
+    setSpecialty("");
+    setDepartmentUuid("");
+    setMessage("");
+    setShowForm(true);
+  }
+
+  async function saveStaff(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (state.status !== "success" || isSaving) return;
+    if (isSaving || (editingStaff ? !canUpdate : !canCreate)) return;
 
     setIsSaving(true);
     setMessage("");
     try {
-      const response = await staffService.create(hospital.uuid, {
+      const request = {
         phone: phone.trim(),
-        password: password,
+        name: staffName.trim(),
+        ...(!isDoctorRole ? { email: staffEmail.trim(), gender: staffGender, birthdate: staffBirthdate } : {}),
         roleUuid,
-        ...(isDoctorStaffRole(roles.find((role) => role.uuid === roleUuid))
+        ...(needsDoctorProfile
           ? {
-              name: doctorName.trim(),
               specialty: specialty.trim(),
-              departmentUuid: departmentUuid,
+              departmentUuid,
             }
           : {}),
-      });
+      };
+      const member = editingStaff
+        ? await staffService.update(hospital.uuid, editingStaff.accountUuid, request)
+        : (await staffService.create(hospital.uuid, { ...request, password })).data;
       setState((current) =>
         current.status === "success"
-          ? { ...current, staff: [response.data, ...current.staff] }
+          ? { ...current, staff: editingStaff
+            ? current.staff.map((item) => item.accountUuid === member.accountUuid ? member : item)
+            : [member, ...current.staff] }
           : current,
       );
-      setMessage(`Đã tạo tài khoản ${response.data.DisplayName}.`);
+      setMessage(editingStaff ? `Đã cập nhật ${member.DisplayName}.` : `Đã tạo tài khoản ${member.DisplayName}.`);
       setShowForm(false);
       resetForm();
     } catch (error) {
       setMessage(
-        getStaffError(error, "Không thể tạo tài khoản. Vui lòng thử lại."),
+        getStaffError(error, "Không thể lưu tài khoản. Vui lòng thử lại."),
       );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function savePasswordReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!passwordReset || !canUpdate || isSaving) return;
+    const { member, password, confirmation } = passwordReset;
+    if (password !== confirmation) {
+      setPasswordReset({ ...passwordReset, error: "Hai mật khẩu không khớp." });
+      return;
+    }
+
+    setIsSaving(true);
+    setPasswordReset({ ...passwordReset, error: "" });
+    setMessage("");
+    try {
+      const updatedAt = await staffService.resetPassword(hospital.uuid, member.accountUuid, password);
+      setState((current) => current.status === "success" ? {
+        ...current,
+        staff: current.staff.map((item) => item.accountUuid === member.accountUuid ? { ...item, updatedAt } : item),
+      } : current);
+      setPasswordReset(null);
+      setMessage(`Đã đặt lại mật khẩu của ${member.DisplayName}.`);
+    } catch (error) {
+      setPasswordReset({ ...passwordReset, error: getStaffError(error, "Không thể đặt lại mật khẩu. Vui lòng thử lại.") });
     } finally {
       setIsSaving(false);
     }
@@ -1222,6 +1349,35 @@ function StaffAccountsScreen() {
     }
   }
 
+  async function saveDoctorDepartment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canUpdate || isSaving || !departmentEdit?.departmentUuid ||
+        departmentEdit.departmentUuid === departmentEdit.member.departmentUuid) return;
+
+    setIsSaving(true);
+    setDepartmentEdit({ ...departmentEdit, error: "" });
+    setMessage("");
+    try {
+      const { data } = await staffService.updateDoctorDepartment(
+        hospital.uuid,
+        departmentEdit.member.accountUuid,
+        departmentEdit.departmentUuid,
+      );
+      setState((current) => current.status === "success"
+        ? { ...current, staff: current.staff.map((item) => item.accountUuid === data.accountUuid ? data : item) }
+        : current);
+      setDepartmentEdit(null);
+      setMessage(`Đã đổi chuyên khoa của ${data.DisplayName} sang ${data.DepartmentName}.`);
+    } catch (error) {
+      setDepartmentEdit({
+        ...departmentEdit,
+        error: getStaffError(error, "Không thể đổi chuyên khoa. Vui lòng thử lại."),
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   const rows = paginatedStaff.map((member) => [
     <div key={`${member.accountUuid}-identity`}>
       <p className="font-medium">{member.DisplayName}</p>
@@ -1234,29 +1390,37 @@ function StaffAccountsScreen() {
       {member.RoleName}
     </StatusPill>,
     member.DepartmentName ??
-      (isDoctorStaffRole(roles.find((role) => role.uuid === member.roleUuid))
+      (roles.find((role) => role.uuid === member.roleUuid)?.isDoctor
         ? "Chưa gán chuyên khoa"
         : "Nhân sự chi nhánh"),
-    <StatusPill
-      key={`${member.accountUuid}-status`}
-      tone={member.status === BaseStatus.Active ? "green" : "red"}
-    >
-      {member.status === BaseStatus.Active ? "Hoạt động" : "Vô hiệu hóa"}
-    </StatusPill>,
-    new Intl.DateTimeFormat("vi-VN", {
-      dateStyle: "short",
-      timeStyle: "short",
-    }).format(member.updatedAt),
-    <Button
-      key={`${member.accountUuid}-action`}
-      type="button"
-      size="sm"
-      variant={member.status === BaseStatus.Active ? "outline" : "default"}
-      disabled={isSaving}
-      onClick={() => toggleStatus(member)}
-    >
-      {member.status === BaseStatus.Active ? "Vô hiệu hóa" : "Kích hoạt"}
-    </Button>,
+    <StaffAccountStatus key={`${member.accountUuid}-status`} status={member.status} />,
+    formatHospitalDate(member.updatedAt),
+    <div key={`${member.accountUuid}-actions`} className="flex flex-wrap gap-2">
+      <Button type="button" size="sm" variant="outline" onClick={() => setViewingAccountUuid(member.accountUuid)}>
+        <Eye />Xem chi tiết
+      </Button>
+      {canUpdate ? (
+        <>
+          <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => editStaff(member)}>Chỉnh sửa</Button>
+          <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => setPasswordReset({ member, password: "", confirmation: "", error: "" })}>
+            Đặt lại mật khẩu
+          </Button>
+        </>
+      ) : null}
+      {canUpdate && member.doctorUuid ? (
+        <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => setDepartmentEdit({
+          member,
+          departmentUuid: departments.find((department) => department.uuid === member.departmentUuid)?.uuid ?? "",
+          error: "",
+        })}><Pencil />Đổi chuyên khoa</Button>
+      ) : null}
+      {canUpdate ? (
+        <Button type="button" size="sm" variant={member.status === BaseStatus.Active ? "outline" : "default"}
+          disabled={isSaving} onClick={() => toggleStatus(member)}>
+          {member.status === BaseStatus.Active ? "Vô hiệu hóa" : "Kích hoạt"}
+        </Button>
+      ) : null}
+    </div>,
   ]);
 
   return (
@@ -1264,22 +1428,22 @@ function StaffAccountsScreen() {
       <PortalPageHeader
         eyebrow="Nhân sự chi nhánh"
         title="Tài khoản nhân sự"
-        description={`Quản lý Doctor, Staff và Warehouse Manager thuộc ${hospital.name}.`}
-        actions={
+        description={`Quản lý bác sĩ, lễ tân và quản lý kho thuộc ${hospital.name}.`}
+        actions={canCreate ? (
           <Button
             type="button"
             size="sm"
             disabled={isSaving}
             onClick={() => {
               resetForm();
-              setShowForm((current) => !current);
+              setShowForm(true);
               setMessage("");
             }}
           >
             <Plus />
             Thêm nhân sự
           </Button>
-        }
+        ) : undefined}
       />
       {message ? (
         <p
@@ -1289,17 +1453,127 @@ function StaffAccountsScreen() {
           {message}
         </p>
       ) : null}
+      <Dialog open={Boolean(viewedStaff)} onOpenChange={(open) => {
+        if (!open) setViewingAccountUuid(null);
+      }}>
+        {viewedStaff ? (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Thông tin nhân sự</DialogTitle>
+              <DialogDescription>{hospital.name}</DialogDescription>
+            </DialogHeader>
+            <DetailGrid>
+              <DetailItem label="Họ và tên" value={viewedStaff.DisplayName === viewedStaff.phone ? "Chưa có thông tin" : viewedStaff.DisplayName} />
+              <DetailItem label="Số điện thoại" value={viewedStaff.phone} />
+              <DetailItem label="Vai trò" value={viewedStaff.RoleName} />
+              {viewedStaff.hasStaffNameProfile ? <>
+                <DetailItem label="Email" value={viewedStaff.email || "Chưa có thông tin"} />
+                <DetailItem label="Giới tính" value={viewedStaff.gender === Gender.Male ? "Nam" : viewedStaff.gender === Gender.Female ? "Nữ" : "Khác"} />
+                <DetailItem label="Ngày sinh" value={viewedStaff.birthdate ? viewedStaff.birthdate.split("-").reverse().join("/") : "Chưa có thông tin"} />
+              </> : null}
+              <DetailItem label="Trạng thái" value={<StaffAccountStatus status={viewedStaff.status} />} />
+              {viewedStaff.doctorUuid || viewedRole?.isDoctor ? (
+                <>
+                  <DetailItem label="Chuyên khoa" value={viewedStaff.DepartmentName ?? "Chưa gán chuyên khoa"} />
+                  <DetailItem label="Chuyên môn" value={viewedStaff.specialty || "Chưa cập nhật"} />
+                </>
+              ) : null}
+              <DetailItem label="Ngày tạo tài khoản" value={formatHospitalDate(viewedStaff.createdAt)} />
+              <DetailItem label="Cập nhật lần cuối" value={formatHospitalDate(viewedStaff.updatedAt)} />
+            </DetailGrid>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setViewingAccountUuid(null)}>Đóng</Button>
+              {canUpdate ? (
+                <Button type="button" disabled={isSaving} onClick={() => {
+                  setViewingAccountUuid(null);
+                  editStaff(viewedStaff);
+                }}><Pencil />Chỉnh sửa</Button>
+              ) : null}
+            </DialogFooter>
+          </DialogContent>
+        ) : null}
+      </Dialog>
+      <Dialog open={Boolean(passwordReset)} onOpenChange={(open) => {
+        if (!open && !isSaving) setPasswordReset(null);
+      }}>
+        {passwordReset ? (
+          <DialogContent>
+            <form className="space-y-4" onSubmit={savePasswordReset}>
+              <DialogHeader>
+                <DialogTitle>Đặt lại mật khẩu</DialogTitle>
+                <DialogDescription>Mật khẩu mới sẽ được dùng ở lần đăng nhập tiếp theo của {passwordReset.member.DisplayName}.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-2">
+                <Label htmlFor="staff-new-password">Mật khẩu mới</Label>
+                <Input id="staff-new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72}
+                  value={passwordReset.password} disabled={isSaving}
+                  onChange={(event) => setPasswordReset({ ...passwordReset, password: event.currentTarget.value, error: "" })} />
+                <Label htmlFor="staff-confirm-password">Nhập lại mật khẩu mới</Label>
+                <Input id="staff-confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72}
+                  value={passwordReset.confirmation} disabled={isSaving}
+                  onChange={(event) => setPasswordReset({ ...passwordReset, confirmation: event.currentTarget.value, error: "" })} />
+                {passwordReset.error ? <p role="alert" className="text-sm text-destructive">{passwordReset.error}</p> : null}
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={isSaving} onClick={() => setPasswordReset(null)}>Hủy</Button>
+                <Button type="submit" disabled={isSaving}>{isSaving ? "Đang lưu..." : "Đặt lại mật khẩu"}</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        ) : null}
+      </Dialog>
+      <Dialog open={Boolean(departmentEdit)} onOpenChange={(open) => {
+        if (!open && !isSaving) setDepartmentEdit(null);
+      }}>
+        {departmentEdit ? (
+          <DialogContent>
+            <form className="space-y-4" onSubmit={saveDoctorDepartment}>
+              <DialogHeader>
+                <DialogTitle>Đổi chuyên khoa</DialogTitle>
+                <DialogDescription>{departmentEdit.member.DisplayName} · {departmentEdit.member.DepartmentName ?? "Chưa gán chuyên khoa"}</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-2">
+                <Label htmlFor="staff-new-department">Chuyên khoa mới</Label>
+                <select id="staff-new-department" value={departmentEdit.departmentUuid} required
+                  disabled={isSaving || departments.length === 0}
+                  onChange={(event) => setDepartmentEdit({ ...departmentEdit, departmentUuid: event.currentTarget.value, error: "" })}
+                  className="h-10 w-full rounded-md border px-3 text-sm">
+                  <option value="">Chọn chuyên khoa</option>
+                  {departments.map((department) => <option key={department.uuid} value={department.uuid}>{department.name}</option>)}
+                </select>
+                {departments.length === 0 ? <p className="text-sm text-muted-foreground">Chi nhánh chưa có chuyên khoa đang hoạt động.</p> : null}
+                {departmentEdit.error ? <p role="alert" className="text-sm text-destructive">{departmentEdit.error}</p> : null}
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={isSaving} onClick={() => setDepartmentEdit(null)}>Hủy</Button>
+                <Button type="submit" disabled={isSaving || !departmentEdit.departmentUuid || departmentEdit.departmentUuid === departmentEdit.member.departmentUuid}>
+                  {isSaving ? "Đang lưu..." : "Lưu chuyên khoa"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        ) : null}
+      </Dialog>
       {showForm ? (
         <PortalSection
-          title="Tạo tài khoản nhân sự"
-          description="Tài khoản được gán vào đúng chi nhánh hiện tại. Mật khẩu được dùng để khởi tạo thông tin đăng nhập."
+          title={editingStaff ? `Chỉnh sửa ${editingStaff.DisplayName}` : "Tạo tài khoản nhân sự"}
         >
           {roles.length === 0 ? (
             <p role="alert" className="px-5 pt-4 text-sm text-destructive">
               Chưa cấu hình vai trò nhân sự thuộc phạm vi chi nhánh.
             </p>
           ) : null}
-          <form onSubmit={handleCreate} className="grid gap-4 p-5 sm:grid-cols-2">
+          <form onSubmit={saveStaff} className="grid gap-4 p-5 sm:grid-cols-2">
+            <div className="space-y-2">
+                <Label htmlFor="staff-name">Họ và tên</Label>
+                <Input ref={staffNameInput} id="staff-name" value={staffName} onChange={(event) => setStaffName(event.currentTarget.value)}
+                  minLength={2} maxLength={100} required disabled={isSaving} />
+            </div>
+            {!isDoctorRole ? <>
+              <div className="space-y-2"><Label htmlFor="staff-email">Email</Label><Input id="staff-email" type="email" value={staffEmail} onChange={(event) => setStaffEmail(event.currentTarget.value)} required maxLength={254} disabled={isSaving} /></div>
+              <div className="space-y-2"><Label htmlFor="staff-birthdate">Ngày sinh</Label><Input id="staff-birthdate" type="date" value={staffBirthdate} onChange={(event) => setStaffBirthdate(event.currentTarget.value)} required max={new Date().toISOString().slice(0, 10)} disabled={isSaving} /></div>
+              <div className="space-y-2"><Label htmlFor="staff-gender">Giới tính</Label><select id="staff-gender" value={staffGender} onChange={(event) => setStaffGender(event.currentTarget.value as Gender)} disabled={isSaving} className="h-10 w-full rounded-md border px-3 text-sm"><option value={Gender.Male}>Nam</option><option value={Gender.Female}>Nữ</option><option value={Gender.Other}>Khác</option></select></div>
+            </> : null}
             <div className="space-y-2">
               <Label htmlFor="staff-phone">Số điện thoại</Label>
               <Input
@@ -1308,13 +1582,13 @@ function StaffAccountsScreen() {
                 autoComplete="tel"
                 value={phone}
                 onChange={(event) => setPhone(event.currentTarget.value)}
-                pattern="[0-9+() -]{8,20}"
+                pattern="(?:\+84|0)(?:3|5|7|8|9)[0-9]{8}"
                 maxLength={20}
                 required
                 disabled={isSaving}
               />
             </div>
-            <div className="space-y-2">
+            {!editingStaff ? <div className="space-y-2">
               <Label htmlFor="staff-password">Mật khẩu khởi tạo</Label>
               <Input
                 id="staff-password"
@@ -1323,16 +1597,17 @@ function StaffAccountsScreen() {
                 value={password}
                 onChange={(event) => setPassword(event.currentTarget.value)}
                 minLength={8}
-                maxLength={128}
+                maxLength={72}
                 required
                 disabled={isSaving}
               />
-            </div>
+            </div> : null}
             <div className="space-y-2">
               <Label htmlFor="staff-role">Vai trò</Label>
               <select
                 id="staff-role"
                 value={roleUuid}
+                required
                 onChange={(event) =>
                   setRoleUuid(event.currentTarget.value)
                 }
@@ -1345,22 +1620,8 @@ function StaffAccountsScreen() {
                 ))}
               </select>
             </div>
-            {isDoctorStaffRole(roles.find((role) => role.uuid === roleUuid)) ? (
+            {needsDoctorProfile ? (
               <>
-                <div className="space-y-2">
-                  <Label htmlFor="staff-doctor-name">Họ tên bác sĩ</Label>
-                  <Input
-                    id="staff-doctor-name"
-                    value={doctorName}
-                    onChange={(event) =>
-                      setDoctorName(event.currentTarget.value)
-                    }
-                    minLength={2}
-                    maxLength={100}
-                    required
-                    disabled={isSaving}
-                  />
-                </div>
                 <div className="space-y-2">
                   <Label htmlFor="staff-specialty">Chuyên môn</Label>
                   <Input
@@ -1409,11 +1670,10 @@ function StaffAccountsScreen() {
                 disabled={
                   isSaving ||
                   !roleUuid ||
-                  (isDoctorStaffRole(roles.find((role) => role.uuid === roleUuid)) &&
-                    departments.length === 0)
+                  (needsDoctorProfile && departments.length === 0)
                 }
               >
-                {isSaving ? "Đang tạo..." : "Tạo tài khoản"}
+                {isSaving ? "Đang lưu..." : editingStaff ? "Lưu thay đổi" : "Tạo tài khoản"}
               </Button>
               <Button
                 type="button"
@@ -1432,23 +1692,23 @@ function StaffAccountsScreen() {
       ) : null}
       <PortalSection
         title="Danh sách nhân sự"
-        description={`${filteredStaff.length} nhân sự thuộc chi nhánh`}
       >
-        <div className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-3">
+        <form className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-3" onSubmit={(event) => {
+          event.preventDefault();
+          setFilters(draftFilters);
+          setPage(1);
+        }}>
           <Input
             aria-label="Tìm nhân sự"
-            value={search}
-            onChange={(event) => { setSearch(event.currentTarget.value); setPage(1); }}
+            value={draftFilters.search}
+            onChange={(event) => setDraftFilters({ ...draftFilters, search: event.currentTarget.value })}
             placeholder="Tìm tên, số điện thoại, chuyên khoa"
             className="h-9"
           />
           <select
             aria-label="Lọc theo vai trò"
-            value={roleFilter}
-            onChange={(event) => {
-              setRoleFilter(event.currentTarget.value);
-              setPage(1);
-            }}
+            value={draftFilters.role}
+            onChange={(event) => setDraftFilters({ ...draftFilters, role: event.currentTarget.value })}
             className="h-9 rounded-md border bg-white px-3 text-sm"
           >
             <option value="all">Tất cả vai trò</option>
@@ -1458,27 +1718,29 @@ function StaffAccountsScreen() {
           </select>
           <select
             aria-label="Lọc theo trạng thái"
-            value={statusFilter}
-            onChange={(event) => {
-              setStatusFilter(event.currentTarget.value as BaseStatus | "all");
-              setPage(1);
-            }}
+            value={draftFilters.status}
+            onChange={(event) => setDraftFilters({ ...draftFilters, status: event.currentTarget.value as StaffFilters["status"] })}
             className="h-9 rounded-md border bg-white px-3 text-sm"
           >
             <option value="all">Mọi trạng thái</option>
             <option value={BaseStatus.Active}>Hoạt động</option>
             <option value={BaseStatus.InActive}>Vô hiệu hóa</option>
           </select>
-        </div>
+          <div className="flex flex-wrap gap-2 sm:col-span-3 sm:justify-end">
+            <Button type="submit" size="sm">Lọc</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => {
+              setDraftFilters(emptyStaffFilters);
+              setFilters(emptyStaffFilters);
+              setPage(1);
+            }}>Đặt lại</Button>
+          </div>
+        </form>
         {rows.length > 0 ? (
-          <>
-            <PortalTable
-              caption="Danh sách tài khoản nhân sự chi nhánh"
-              columns={["Nhân sự", "Vai trò", "Bộ phận", "Trạng thái", "Cập nhật", "Thao tác"]}
-              rows={rows}
-            />
-            <PortalPagination page={safePage} totalItems={filteredStaff.length} onPageChange={setPage} />
-          </>
+          <PortalTable
+            caption="Danh sách tài khoản nhân sự chi nhánh"
+            columns={["Nhân sự", "Vai trò", "Bộ phận", "Trạng thái", "Cập nhật", "Thao tác"]}
+            rows={rows}
+          />
         ) : (
           <p className="p-8 text-center text-sm text-muted-foreground">
             {staff.length
@@ -1486,6 +1748,7 @@ function StaffAccountsScreen() {
               : "Chi nhánh chưa có tài khoản nhân sự."}
           </p>
         )}
+        <PortalPagination page={safePage} totalItems={filteredStaff.length} onPageChange={setPage} alwaysVisible />
       </PortalSection>
     </div>
   );
@@ -1523,6 +1786,8 @@ function HospitalAuditScreen() {
 }
 
 type HospitalProfileDraft = {
+  mapUrl: string;
+  detailService: string;
   name: string;
   slug: string;
   address: string;
@@ -1533,6 +1798,8 @@ type HospitalProfileDraft = {
 
 function toHospitalProfileDraft(hospital: Hospital): HospitalProfileDraft {
   return {
+    mapUrl: hospital.mapUrl,
+    detailService: hospital.detailService,
     name: hospital.name,
     slug: hospital.slug,
     address: hospital.address,
@@ -1570,10 +1837,10 @@ function getRoomError(error: unknown, fallback: string) {
   ) {
     const code = error.response?.data?.error;
     if (code === "ROOM_CAPACITY_REACHED") {
-      return "Không thể thêm hoặc khôi phục phòng vì chi nhánh đã đạt sức chứa cấu hình.";
+      return "Không thể thêm phòng vì chi nhánh đã đạt số phòng tối đa.";
     }
     if (code === "ROOM_HAS_ACTIVE_APPOINTMENTS") {
-      return "Không thể xóa hoặc đưa phòng vào bảo trì vì phòng còn lịch hẹn đang chờ hoặc đã xác nhận.";
+      return "Không thể vô hiệu hóa hoặc đưa phòng vào bảo trì khi phòng còn lịch hẹn chưa hoàn tất.";
     }
     return error.response?.data?.message ?? fallback;
   }
@@ -1583,6 +1850,7 @@ function getRoomError(error: unknown, fallback: string) {
 
 function getStaffError(error: unknown, fallback: string) {
   if (isAxiosError<{ error?: string; message?: string }>(error)) {
+    if (error.response?.status === 403) return "Không thể thực hiện vì bạn thiếu quyền nhân sự cho chi nhánh này.";
     switch (error.response?.data?.error) {
       case "PHONE_ALREADY_EXISTS":
         return "Số điện thoại này đã được sử dụng cho một tài khoản khác.";
@@ -1590,10 +1858,26 @@ function getStaffError(error: unknown, fallback: string) {
         return "Chuyên khoa đã chọn chưa được gán cho chi nhánh.";
       case "DOCTOR_PROFILE_REQUIRED":
         return "Vui lòng nhập họ tên, chuyên môn và chuyên khoa cho bác sĩ.";
+      case "DOCTOR_NOT_FOUND":
+        return "Không tìm thấy hồ sơ bác sĩ tại chi nhánh này.";
+      case "DOCTOR_PROFILE_CHANGED":
+        return "Hồ sơ bác sĩ vừa thay đổi. Vui lòng tải lại trang và thử lại.";
       case "STAFF_ROLES_NOT_CONFIGURED":
         return "Backend chưa cấu hình đầy đủ các vai trò nhân sự.";
       case "INVALID_STAFF_ROLE":
         return "Vai trò nhân sự không hợp lệ.";
+      case "STAFF_NAME_REQUIRED":
+        return "Vui lòng nhập họ tên nhân sự từ 2 ký tự trở lên.";
+      case "STAFF_PROFILE_REQUIRED":
+        return "Vui lòng nhập họ tên, email, ngày sinh và giới tính hợp lệ.";
+      case "STAFF_EMAIL_EXISTS":
+        return "Email này đã được sử dụng.";
+      case "STAFF_NOT_FOUND":
+        return "Không tìm thấy tài khoản nhân sự thuộc chi nhánh này.";
+      case "INVALID_STAFF_PASSWORD":
+        return "Mật khẩu vượt quá độ dài cho phép. Vui lòng dùng mật khẩu ngắn hơn.";
+      case "DOCTOR_HAS_OPEN_APPOINTMENTS":
+        return "Bác sĩ còn lịch khám chưa hoàn thành. Hãy xử lý các lịch này trước khi đổi vai trò.";
       default:
         return error.response?.data?.message
           ? `Không thể thực hiện: ${error.response.data.message}`
@@ -1605,30 +1889,15 @@ function getStaffError(error: unknown, fallback: string) {
     : fallback;
 }
 
-function isStaffRole(role: RoleItem) {
-  const name = role.name.trim().toLocaleLowerCase("vi");
-  return (
-    isDoctorStaffRole(role) ||
-    name.includes("warehouse") ||
-    name.includes("kho") ||
-    name.includes("staff") ||
-    name.includes("tiếp nhận")
-  );
-}
-
-function isDoctorStaffRole(role: RoleItem | undefined) {
-  return Boolean(
-    role &&
-      (role.isDoctor ||
-        role.name.toLocaleLowerCase("vi").includes("doctor") ||
-        role.name.toLocaleLowerCase("vi").includes("bác sĩ")),
-  );
-}
-
-function getStaffRoleTone(role: RoleItem | undefined): "blue" | "green" | "amber" {
-  if (isDoctorStaffRole(role)) return "blue";
+function getStaffRoleTone(role: HospitalStaffRole | undefined): "blue" | "green" | "amber" {
+  if (role?.isDoctor) return "blue";
   const name = role?.name.toLocaleLowerCase("vi") ?? "";
   return name.includes("kho") || name.includes("warehouse") ? "amber" : "green";
+}
+
+function StaffAccountStatus({ status }: { status: BaseStatus }) {
+  const active = status === BaseStatus.Active;
+  return <StatusPill tone={active ? "green" : "red"}>{active ? "Hoạt động" : "Vô hiệu hóa"}</StatusPill>;
 }
 
 function Field({

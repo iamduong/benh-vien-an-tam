@@ -43,7 +43,9 @@ export type HospitalBookingRequest = CommonAppointmentRequest & {
   type: "hospital";
 };
 
-export type CreateAppointmentRequest = HospitalBookingRequest;
+export type CreateAppointmentRequest = HospitalBookingRequest
+  | (CommonAppointmentRequest & { type: "doctor"; doctorUuid: string })
+  | (CommonAppointmentRequest & { type: "medical-service"; medicalServiceUuid: string });
 
 export type WalkInAppointmentRequest = {
   type: BookingType;

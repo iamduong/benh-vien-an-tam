@@ -8,5 +8,6 @@ public sealed class UpdateRoomRequest
     [StringLength(100, MinimumLength = 1)]
     public string? Name { get; init; }
 
+    [EnumDataType(typeof(RoomStatus))]
     public RoomStatus? Status { get; init; }
 }

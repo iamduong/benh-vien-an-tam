@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-
-import { InternalAuthForm } from "@/components/internal/internal-auth-form";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 
 export const metadata: Metadata = {
   title: "Khôi phục mật khẩu nội bộ",
-  description: "Yêu cầu đặt lại mật khẩu cho tài khoản nhân sự AnTam.",
+  description: "Hướng dẫn đặt lại mật khẩu cho tài khoản nhân sự An Tâm.",
 };
 
 export default function InternalForgotPasswordPage() {
@@ -13,10 +13,10 @@ export default function InternalForgotPasswordPage() {
       <p className="text-sm font-semibold text-primary">Bảo mật tài khoản</p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#173b57]">Quên mật khẩu?</h1>
       <p className="mt-3 text-sm leading-6 text-muted-foreground">
-        Nhập email công việc để nhận hướng dẫn đặt lại mật khẩu.
+        Liên hệ quản lý chi nhánh hoặc quản trị viên hệ thống để được đặt lại mật khẩu.
       </p>
       <div className="mt-8">
-        <InternalAuthForm mode="forgot-password" />
+        <Link href="/noi-bo/dang-nhap" className={buttonVariants({ variant: "outline" })}>Quay lại đăng nhập</Link>
       </div>
     </section>
   );

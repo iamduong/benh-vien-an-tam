@@ -9,5 +9,6 @@ public sealed class CreateRoomRequest
     [StringLength(100, MinimumLength = 1, ErrorMessage = "Name phai tu 1 den 100 ky tu.")]
     public string Name { get; init; } = string.Empty;
 
+    [EnumDataType(typeof(RoomStatus))]
     public RoomStatus? Status { get; init; }
 }

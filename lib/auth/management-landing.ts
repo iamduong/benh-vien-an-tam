@@ -17,7 +17,7 @@ export function getManagementLanding(session: ManagementRoleSession) {
   if (includesAny(roleName, "warehouse", "inventory", "kho")) {
     return "/noi-bo/trang-tong/tong-quan-kho";
   }
-  if (includesAny(roleName, "reception", "staff", "tiep nhan")) {
+  if (includesAny(roleName, "reception", "staff", "tiep nhan", "le tan")) {
     return "/noi-bo/trang-tong/tong-quan-tiep-nhan";
   }
   if (

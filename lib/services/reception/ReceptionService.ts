@@ -21,7 +21,7 @@ export type ReceptionAppointment = {
 export type ReceptionRoomOption = {
   uuid: string;
   name: string;
-  status: "Available" | "Occupied" | "Maintenance";
+  status: "Available" | "Occupied" | "Maintenance" | "Disabled";
   waitingCount: number;
   slotLoadCount: number;
   isDoctorScheduled: boolean;

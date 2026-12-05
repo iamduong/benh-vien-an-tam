@@ -137,7 +137,8 @@ export function InventoryListScreen() {
           <Button type="submit" className="h-10">Lọc</Button>
         </div>
       </form>
-      {rows.length ? <><PortalTable caption="Tồn kho thuốc" columns={["Thuốc", "Đơn vị", "Số lượng", "Tối thiểu", "Đơn giá", "Giá trị tồn", "Mức tồn", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} totalItems={filtered.length} onPageChange={setPage} /></> : <Empty />}
+      {rows.length ? <PortalTable caption="Tồn kho thuốc" columns={["Thuốc", "Đơn vị", "Số lượng", "Tối thiểu", "Đơn giá", "Giá trị tồn", "Mức tồn", "Thao tác"]} rows={rows} /> : <Empty />}
+      <PortalPagination page={safePage} totalItems={filtered.length} onPageChange={setPage} alwaysVisible />
     </PortalSection>
   </div>;
 }
