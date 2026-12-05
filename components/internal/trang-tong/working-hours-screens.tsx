@@ -345,6 +345,9 @@ export function WeeklySchedule({
 }
 
 export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "booking-hours" }) {
+  const [draftDay, setDraftDay] = useState("all");
+  const [filterDay, setFilterDay] = useState("all");
+  const [workingPage, setWorkingPage] = useState(1);
   const [data, setData] = useState<HospitalWorkingData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -400,7 +403,11 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
   if (loading) return <LoadingState label="Đang tải giờ làm việc bệnh viện" />;
   if (error && !data) return <ErrorState message={error} onRetry={() => void load()} />;
 
-  const rows = (data?.assignedWorkings ?? []).map((item) => [
+  const filteredWorkings = (data?.assignedWorkings ?? []).filter((item) =>
+    filterDay === "all" || String(item.dayOfWeek) === filterDay,
+  );
+  const safeWorkingPage = Math.min(workingPage, Math.max(1, Math.ceil(filteredWorkings.length / INTERNAL_PAGE_SIZE)));
+  const rows = filteredWorkings.slice((safeWorkingPage - 1) * INTERNAL_PAGE_SIZE, safeWorkingPage * INTERNAL_PAGE_SIZE).map((item) => [
     dayNames[item.dayOfWeek],
     `${item.startTime.slice(0, 5)} - ${item.endTime.slice(0, 5)}`,
     <StatusPill key={`${item.uuid}-status`} tone="green">Đang áp dụng</StatusPill>,
@@ -424,8 +431,25 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
           <Button type="button" disabled={!selectedWorkingUuid || !data?.availableWorkings.length || saving} onClick={() => void addWorking()}><Plus />Thêm khung giờ</Button>
         </div>
       </PortalSection>
-      <PortalSection title="Lịch đang áp dụng" description={`${rows.length} khung giờ đã gán`}>
-        {rows.length ? <PortalTable caption="Giờ làm việc bệnh viện" columns={["Ngày", "Khung giờ", "Trạng thái", ""]} rows={rows} /> : <EmptyState message="Bệnh viện chưa có giờ làm việc." />}
+      <PortalSection title="Lịch đang áp dụng">
+        <form className="flex flex-wrap gap-2 border-b bg-[#fbfdfe] p-4" onSubmit={(event) => {
+          event.preventDefault();
+          setFilterDay(draftDay);
+          setWorkingPage(1);
+        }}>
+          <select aria-label="Lọc theo ngày trong tuần" value={draftDay} onChange={(event) => setDraftDay(event.currentTarget.value)} className="h-9 min-w-40 rounded-md border bg-white px-3 text-sm">
+            <option value="all">Tất cả ngày</option>
+            {dayNames.map((name, index) => <option key={name} value={index}>{name}</option>)}
+          </select>
+          <Button type="submit" size="sm">Lọc</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => {
+            setDraftDay("all");
+            setFilterDay("all");
+            setWorkingPage(1);
+          }}>Đặt lại</Button>
+        </form>
+        {rows.length ? <PortalTable caption="Giờ làm việc bệnh viện" columns={["Ngày", "Khung giờ", "Trạng thái", ""]} rows={rows} /> : <EmptyState message="Không có khung giờ phù hợp." />}
+        <PortalPagination page={safeWorkingPage} totalItems={filteredWorkings.length} onPageChange={setWorkingPage} alwaysVisible />
       </PortalSection>
     </div>
   );

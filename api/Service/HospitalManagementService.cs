@@ -545,7 +545,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
         if (room is null)
             return NotFound(new { message = "Room not found", error = "Resource does not exist" });
 
-        if (request.Status == RoomStatus.Maintenance)
+        if (request.Status != room.Status && request.Status is (RoomStatus.Maintenance or RoomStatus.Disabled))
         {
             var hasActiveAppointments = await dbContext.Appointments.AnyAsync(
                 x => x.RoomUuid == roomId &&

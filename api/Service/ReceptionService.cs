@@ -149,7 +149,7 @@ public sealed class ReceptionService(DBContext dbContext)
                      select new { working.RoomUuid, schedule.DoctorUuid, doctor.Name }).ToListAsync(cancellationToken)
             : [];
 
-        var selectable = roomEntities.Where(room => room.Status != RoomStatus.Maintenance)
+        var selectable = roomEntities.Where(room => room.Status is RoomStatus.Available or RoomStatus.Occupied)
             .Where(room => assignments.Any(item => item.RoomUuid == room.Uuid))
             .OrderBy(room => waitingCounts.GetValueOrDefault(room.Uuid))
             .ThenBy(room => slotCounts.GetValueOrDefault(room.Uuid))
@@ -172,9 +172,12 @@ public sealed class ReceptionService(DBContext dbContext)
             var hasExpectedDoctor = appointment.DoctorUuid.HasValue
                 ? roomAssignments.Any(item => item.DoctorUuid == appointment.DoctorUuid.Value)
                 : roomAssignments.Count > 0;
-            var unavailableReason = room.Status == RoomStatus.Maintenance
-                ? "Phòng đang bảo trì."
-                : !hasExpectedDoctor ? "Không có bác sĩ phù hợp làm tại phòng trong ca này." : null;
+            var unavailableReason = room.Status switch
+            {
+                RoomStatus.Disabled => "Phòng đã bị vô hiệu hóa.",
+                RoomStatus.Maintenance => "Phòng đang bảo trì.",
+                _ => !hasExpectedDoctor ? "Không có bác sĩ phù hợp làm tại phòng trong ca này." : null
+            };
             return new ReceptionRoomOptionResponse
             {
                 Uuid = room.Uuid,
@@ -219,7 +222,7 @@ public sealed class ReceptionService(DBContext dbContext)
         var room = await dbContext.Rooms.AsNoTracking().FirstOrDefaultAsync(item =>
             item.Uuid == roomUuid && item.HospitalUuid == hospitalUuid && item.DeletedAt == null,
             cancellationToken);
-        if (room is null || room.Status == RoomStatus.Maintenance)
+        if (room is null || room.Status is not (RoomStatus.Available or RoomStatus.Occupied))
             return (null, "Phòng khám không khả dụng.", 422);
 
         var hasDoctor = appointment.TimeSlot.HasValue && await dbContext.DoctorWorkingHours.AsNoTracking()

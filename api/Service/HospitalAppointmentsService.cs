@@ -204,7 +204,7 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
                 return BadRequest(new { message = "Vui lòng chọn phòng khám.", error = "INVALID_APPOINTMENT_REQUEST" });
             var roomExists = await dbContext.Rooms.AsNoTracking().AnyAsync(item =>
                 item.Uuid == request.RoomUuid.Value && item.HospitalUuid == hospitalUuid &&
-                item.DeletedAt == null && item.Status != RoomStatus.Maintenance, cancellationToken);
+                item.DeletedAt == null && (item.Status == RoomStatus.Available || item.Status == RoomStatus.Occupied), cancellationToken);
             var doctorScheduled = roomExists && await (
                 from working in dbContext.DoctorWorkingHours.AsNoTracking()
                 join schedule in dbContext.DoctorSchedules.AsNoTracking()
@@ -405,14 +405,8 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
         var appointmentCount = await dbContext.Appointments.AsNoTracking().CountAsync(item =>
             item.Uuid != appointment.Uuid && item.DeletedAt == null && item.HospitalUuid == appointment.HospitalUuid &&
             item.AppointmentDate == appointmentAt && blockingStatuses.Contains(item.Status), cancellationToken);
-        var roomCapacity = await dbContext.Rooms.AsNoTracking().CountAsync(item =>
-            item.DeletedAt == null && item.HospitalUuid == appointment.HospitalUuid &&
-            item.Status == RoomStatus.Available, cancellationToken);
-        var configuredCapacity = await dbContext.Hospitals.AsNoTracking()
-            .Where(item => item.Uuid == appointment.HospitalUuid)
-            .Select(item => item.NumberOfRoom)
-            .FirstOrDefaultAsync(cancellationToken);
-        return appointmentCount < (roomCapacity > 0 ? roomCapacity : Math.Max(configuredCapacity, 1));
+        var roomCapacity = await RoomAvailability.GetBookingCapacityAsync(dbContext, appointment.HospitalUuid, cancellationToken);
+        return appointmentCount < roomCapacity;
     }
 
     private static TimeZoneInfo GetVietnamTimeZone()

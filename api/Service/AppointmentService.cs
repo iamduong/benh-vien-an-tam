@@ -74,6 +74,7 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         var workings = await workingQuery.OrderBy(item => item.StartTime).ToListAsync(cancellationToken);
 
         var blockingStatuses = new[] { AppointmentStatus.Pending, AppointmentStatus.Approved, AppointmentStatus.Done, AppointmentStatus.CheckedIn, AppointmentStatus.InProgress };
+        var capacity = await RoomAvailability.GetBookingCapacityAsync(dbContext, hospitalUuid, cancellationToken, hospital.NumberOfRoom);
         var slots = new List<object>();
         foreach (var working in workings)
         {
@@ -87,9 +88,6 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
                 var appointmentCount = await dbContext.Appointments.AsNoTracking().CountAsync(item =>
                     item.DeletedAt == null && item.HospitalUuid == hospitalUuid && item.AppointmentDate == appointmentAt
                     && blockingStatuses.Contains(item.Status), cancellationToken);
-                var roomCapacity = await dbContext.Rooms.AsNoTracking().CountAsync(item =>
-                    item.DeletedAt == null && item.HospitalUuid == hospitalUuid && item.Status == RoomStatus.Available, cancellationToken);
-                var capacity = roomCapacity > 0 ? roomCapacity : Math.Max(hospital.NumberOfRoom, 1);
                 slots.Add(new
                 {
                     appointmentAt,
@@ -139,9 +137,8 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         var appointmentCount = await dbContext.Appointments.AsNoTracking().CountAsync(item =>
             item.DeletedAt == null && item.HospitalUuid == request.HospitalUuid && item.AppointmentDate == appointmentAtUtc
             && blockingStatuses.Contains(item.Status), cancellationToken);
-        var roomCapacity = await dbContext.Rooms.AsNoTracking().CountAsync(item =>
-            item.DeletedAt == null && item.HospitalUuid == request.HospitalUuid && item.Status == RoomStatus.Available, cancellationToken);
-        if (patientConflict || appointmentCount >= (roomCapacity > 0 ? roomCapacity : Math.Max(hospital.NumberOfRoom, 1)))
+        var roomCapacity = await RoomAvailability.GetBookingCapacityAsync(dbContext, request.HospitalUuid, cancellationToken, hospital.NumberOfRoom);
+        if (patientConflict || appointmentCount >= roomCapacity)
             return Conflict(new { code = "SLOT_CONFLICT", message = "Thời gian này vừa không còn khả dụng. Vui lòng chọn thời gian khác." });
 
         var localAppointment = TimeZoneInfo.ConvertTimeFromUtc(appointmentAtUtc, GetVietnamTimeZone());
@@ -447,12 +444,8 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         var appointmentCount = await dbContext.Appointments.AsNoTracking().CountAsync(item =>
             item.Uuid != appointment.Uuid && item.DeletedAt == null && item.HospitalUuid == appointment.HospitalUuid
             && item.AppointmentDate == appointmentAt && blockingStatuses.Contains(item.Status), cancellationToken);
-        var roomCapacity = await dbContext.Rooms.AsNoTracking().CountAsync(item =>
-            item.DeletedAt == null && item.HospitalUuid == appointment.HospitalUuid && item.Status == RoomStatus.Available, cancellationToken);
-        if (roomCapacity == 0 && appointment.HospitalUuid.HasValue)
-            roomCapacity = await dbContext.Hospitals.AsNoTracking().Where(item => item.Uuid == appointment.HospitalUuid)
-                .Select(item => item.NumberOfRoom).FirstOrDefaultAsync(cancellationToken);
-        return patientConflict || doctorConflict || appointmentCount >= Math.Max(roomCapacity, 1);
+        var roomCapacity = await RoomAvailability.GetBookingCapacityAsync(dbContext, appointment.HospitalUuid, cancellationToken);
+        return patientConflict || doctorConflict || appointmentCount >= roomCapacity;
     }
 
     private async Task<object?> BuildPatientPresentationAsync(Guid uuid, Guid accountUuid, CancellationToken cancellationToken)
@@ -524,6 +517,10 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         CreateAppointmentRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (request.RoomUuid.HasValue && await dbContext.Rooms.AnyAsync(room =>
+            room.Uuid == request.RoomUuid && room.Status == RoomStatus.Disabled, cancellationToken))
+            return BadRequest(new { message = "Phòng khám đã bị vô hiệu hóa." });
+
         var appointment = new Appointment
         {
             Uuid = Guid.NewGuid(),

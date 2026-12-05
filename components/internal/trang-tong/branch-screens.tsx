@@ -4,8 +4,6 @@ import {
   Eye,
   Pencil,
   Plus,
-  RotateCcw,
-  Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
@@ -587,6 +585,7 @@ function AssignmentList({
   disabled: boolean;
   onToggle: (uuid: string) => void;
 }) {
+  const [draftQuery, setDraftQuery] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const filteredItems = items.filter((item) =>
@@ -606,17 +605,27 @@ function AssignmentList({
       title={title}
       description={`${selectedUuids.length}/${items.length} đang áp dụng`}
     >
-      <div className="border-b p-4">
-        <label className="block">
+      <form className="flex flex-wrap gap-2 border-b p-4" onSubmit={(event) => {
+        event.preventDefault();
+        setQuery(draftQuery);
+        setPage(1);
+      }}>
+        <label className="min-w-40 flex-1">
           <span className="sr-only">Tìm {title.toLocaleLowerCase("vi")}</span>
           <Input
-            value={query}
-            onChange={(event) => { setQuery(event.currentTarget.value); setPage(1); }}
+            value={draftQuery}
+            onChange={(event) => setDraftQuery(event.currentTarget.value)}
             placeholder={`Tìm ${title.toLocaleLowerCase("vi")}`}
             className="h-9"
           />
         </label>
-      </div>
+        <Button type="submit" size="sm">Lọc</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => {
+          setDraftQuery("");
+          setQuery("");
+          setPage(1);
+        }}>Đặt lại</Button>
+      </form>
       {filteredItems.length > 0 ? (
         <div className="divide-y">
           {paginatedItems.map((item) => {
@@ -650,13 +659,13 @@ function AssignmentList({
               </label>
             );
           })}
-          <PortalPagination page={safePage} totalItems={filteredItems.length} onPageChange={setPage} />
         </div>
       ) : (
         <p className="p-8 text-center text-sm text-muted-foreground">
           Không tìm thấy {title.toLocaleLowerCase("vi")} phù hợp.
         </p>
       )}
+      <PortalPagination page={safePage} totalItems={filteredItems.length} onPageChange={setPage} alwaysVisible />
     </PortalSection>
   );
 }
@@ -668,6 +677,15 @@ function sameUuidSelection(left: string[], right: string[]) {
   );
 }
 
+const roomStatuses = {
+  [RoomStatus.Available]: { label: "Khả dụng", tone: "green" },
+  [RoomStatus.Occupied]: { label: "Đang sử dụng", tone: "blue" },
+  [RoomStatus.Maintenance]: { label: "Bảo trì", tone: "amber" },
+  [RoomStatus.Disabled]: { label: "Vô hiệu hóa", tone: "red" },
+} as const;
+
+const emptyRoomFilters = { search: "", status: "all" as RoomStatus | "all" };
+
 export function BranchRoomsScreen() {
   const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
@@ -678,11 +696,8 @@ export function BranchRoomsScreen() {
   const [roomStatus, setRoomStatus] = useState<RoomStatus>(
     RoomStatus.Available,
   );
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<RoomStatus | "all">("all");
-  const [recordFilter, setRecordFilter] = useState<"active" | "deleted" | "all">(
-    "active",
-  );
+  const [draftFilters, setDraftFilters] = useState(emptyRoomFilters);
+  const [filters, setFilters] = useState(emptyRoomFilters);
   const [page, setPage] = useState(1);
   const [state, setState] = useState<
     | { status: "loading" }
@@ -700,7 +715,7 @@ export function BranchRoomsScreen() {
         const hospital = response.data;
         const roomsResponse = await roomService.getAll(
           hospital.uuid,
-          { page: 1, pageSize: 100, includeDeleted: true },
+          { page: 1, pageSize: 100 },
           controller.signal,
         );
         const remainingPages = await Promise.all(
@@ -712,7 +727,6 @@ export function BranchRoomsScreen() {
                 {
                   page: index + 2,
                   pageSize: 100,
-                  includeDeleted: true,
                 },
                 controller.signal,
               ),
@@ -765,26 +779,16 @@ export function BranchRoomsScreen() {
   }
 
   const { hospital, rooms } = state;
-  const activeRooms = rooms.filter((room) => room.deletedAt.getTime() === 0);
-  const atCapacity = activeRooms.length >= hospital.numberOfRoom;
+  const atCapacity = rooms.length >= hospital.numberOfRoom;
   const capacityPercent =
     hospital.numberOfRoom > 0
-      ? Math.min((activeRooms.length / hospital.numberOfRoom) * 100, 100)
+      ? Math.min((rooms.length / hospital.numberOfRoom) * 100, 100)
       : 0;
-  const normalizedSearch = search.trim().toLocaleLowerCase("vi");
-  const visibleRooms = rooms.filter((room) => {
-    const isDeleted = room.deletedAt.getTime() !== 0;
-    const matchesRecord =
-      recordFilter === "all" ||
-      (recordFilter === "deleted" ? isDeleted : !isDeleted);
-    const matchesStatus =
-      statusFilter === "all" || room.status === statusFilter;
-    const matchesSearch =
-      !normalizedSearch ||
-      `${room.name} ${room.uuid}`.toLocaleLowerCase("vi").includes(normalizedSearch);
-
-    return matchesRecord && matchesStatus && matchesSearch;
-  });
+  const normalizedSearch = filters.search.trim().toLocaleLowerCase("vi");
+  const visibleRooms = rooms.filter((room) =>
+    (filters.status === "all" || room.status === filters.status) &&
+    room.name.toLocaleLowerCase("vi").includes(normalizedSearch),
+  );
   const totalPages = Math.max(1, Math.ceil(visibleRooms.length / INTERNAL_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginatedRooms = visibleRooms.slice(
@@ -816,8 +820,8 @@ export function BranchRoomsScreen() {
     try {
       if (editingRoom) {
         const response = await roomService.update(hospital.uuid, editingRoom.uuid, {
-          name: name,
-          status: status,
+          name,
+          status: status !== editingRoom.status ? status : undefined,
         });
         setState((current) =>
           current.status === "success"
@@ -852,163 +856,118 @@ export function BranchRoomsScreen() {
     }
   }
 
-  async function deleteRoom(room: Room) {
+  async function toggleRoom(room: Room) {
     if (state.status !== "success" || isSaving) return;
     setIsSaving(true);
     setMessage("");
 
     try {
-      await roomService.delete(hospital.uuid, room.uuid);
-      const deletedAt = new Date();
+      const enabled = room.status === RoomStatus.Disabled;
+      const { data } = await roomService.update(hospital.uuid, room.uuid, {
+        status: enabled ? RoomStatus.Available : RoomStatus.Disabled,
+      });
       setState((current) =>
         current.status === "success"
           ? {
               ...current,
-              rooms: current.rooms.map((item) =>
-                item.uuid === room.uuid
-                  ? { ...item, deletedAt: deletedAt, updatedAt: deletedAt }
-                  : item,
-              ),
+              rooms: current.rooms.map((item) => item.uuid === data.uuid ? data : item),
             }
           : current,
       );
-      setMessage(`Đã chuyển ${room.name} vào danh sách đã xóa.`);
+      setMessage(enabled ? `Đã kích hoạt ${data.name}.` : `Đã vô hiệu hóa ${data.name}.`);
       if (editingRoom?.uuid === room.uuid) {
         setEditingRoom(null);
         setShowForm(false);
       }
     } catch (error) {
-      setMessage(getRoomError(error, "Không thể xóa phòng. Vui lòng thử lại."));
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function restoreRoom(room: Room) {
-    if (state.status !== "success" || isSaving) return;
-    setIsSaving(true);
-    setMessage("");
-
-    try {
-      const response = await roomService.restore(hospital.uuid, room.uuid);
-      setState((current) =>
-        current.status === "success"
-          ? {
-              ...current,
-              rooms: current.rooms.map((item) =>
-                item.uuid === response.data.uuid ? response.data : item,
-              ),
-            }
-          : current,
-      );
-      setMessage(`Đã khôi phục ${response.data.name}.`);
-    } catch (error) {
-      setMessage(
-        getRoomError(error, "Không thể khôi phục phòng. Vui lòng thử lại."),
-      );
+      setMessage(getRoomError(error, "Không thể đổi trạng thái phòng. Vui lòng thử lại."));
     } finally {
       setIsSaving(false);
     }
   }
 
   const roomRows = paginatedRooms.map((room) => {
-    const isDeleted = room.deletedAt.getTime() !== 0;
-    const status = room.status === RoomStatus.Available
-      ? <StatusPill tone="green">Khả dụng</StatusPill>
-      : room.status === RoomStatus.Occupied
-        ? <StatusPill tone="blue">Đang sử dụng</StatusPill>
-        : <StatusPill tone="amber">Bảo trì</StatusPill>;
+    const status = roomStatuses[room.status];
+    const disabled = room.status === RoomStatus.Disabled;
     return [
-      <div key={`${room.uuid}-name`}><p>{room.name}</p><p className="mt-1 font-mono text-xs font-normal text-muted-foreground">{room.uuid.slice(0, 8)}</p></div>,
-      status,
-      <StatusPill key={`${room.uuid}-record`} tone={isDeleted ? "red" : "green"}>{isDeleted ? "Đã xóa" : "Đang quản lý"}</StatusPill>,
-      new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(room.updatedAt),
-      <div key={`${room.uuid}-actions`} className="flex gap-2">
-        {isDeleted ? (
-          <Button type="button" size="sm" variant="outline" disabled={isSaving || atCapacity} onClick={() => restoreRoom(room)}><RotateCcw />Khôi phục</Button>
-        ) : (
-          <>
-            <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => { setEditingRoom(room); setRoomName(room.name); setRoomStatus(room.status); setShowForm(true); setMessage(""); }}><Pencil />Sửa</Button>
-            <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => deleteRoom(room)}><Trash2 />Xóa</Button>
-          </>
-        )}
+      room.name,
+      <StatusPill key={`${room.uuid}-status`} tone={status.tone}>{status.label}</StatusPill>,
+      formatHospitalDate(room.updatedAt),
+      <div key={`${room.uuid}-actions`} className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => { setEditingRoom(room); setRoomName(room.name); setRoomStatus(room.status); setShowForm(true); setMessage(""); }}><Pencil />Sửa</Button>
+        <Button type="button" size="sm" variant={disabled ? "default" : "outline"} disabled={isSaving} onClick={() => void toggleRoom(room)}>
+          {disabled ? "Kích hoạt" : "Vô hiệu hóa"}
+        </Button>
       </div>,
     ];
   });
 
   return (
     <div className="space-y-6">
-      <PortalPageHeader eyebrow="Vận hành cơ sở" title="Phòng khám" description={`Quản lý phòng của ${hospital.name}; giới hạn lấy từ cấu hình Hospital.numberOfRoom.`} actions={<Button type="button" size="sm" onClick={openCreateForm} disabled={atCapacity || isSaving}><Plus />Thêm phòng</Button>} />
-      <PortalSection title="Sức chứa phòng" description={`${activeRooms.length} phòng đang quản lý trên tối đa ${hospital.numberOfRoom} phòng`}>
+      <PortalPageHeader eyebrow="Vận hành cơ sở" title="Phòng khám" description={hospital.name} actions={<Button type="button" size="sm" onClick={openCreateForm} disabled={atCapacity || isSaving}><Plus />Thêm phòng</Button>} />
+      <PortalSection title="Sức chứa phòng" description={`${rooms.length} trên tối đa ${hospital.numberOfRoom} phòng`}>
         <div className="p-5">
           <div className="mb-2 flex items-center justify-between gap-4 text-sm"><span className="font-medium">Mức sử dụng cấu hình</span><span className={atCapacity ? "font-semibold text-red-600" : "text-muted-foreground"}>{Math.round(capacityPercent)}%</span></div>
           <div className="h-2 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${atCapacity ? "bg-red-500" : "bg-primary"}`} style={{ width: `${capacityPercent}%` }} /></div>
-          <p className="mt-3 text-xs text-muted-foreground">Phòng đã xóa mềm không xuất hiện trong danh sách vận hành và không chiếm sức chứa.</p>
         </div>
       </PortalSection>
       {showForm ? (
-        <PortalSection title={editingRoom ? `Chỉnh sửa ${editingRoom.name}` : "Thêm phòng mới"} description={editingRoom ? "Cập nhật tên và trạng thái vận hành." : `Còn ${Math.max(hospital.numberOfRoom - activeRooms.length, 0)} vị trí có thể tạo.`}>
+        <PortalSection title={editingRoom ? `Chỉnh sửa ${editingRoom.name}` : "Thêm phòng mới"} description={editingRoom ? undefined : `Còn ${Math.max(hospital.numberOfRoom - rooms.length, 0)} vị trí có thể tạo.`}>
           <form onSubmit={handleSubmit} className="grid gap-5 p-5 sm:grid-cols-2">
             <div className="space-y-2"><Label htmlFor="room-name">Tên phòng</Label><Input id="room-name" name="name" maxLength={100} value={roomName} onChange={(event) => setRoomName(event.currentTarget.value)} placeholder="Ví dụ: Phòng khám A2" required disabled={isSaving} /></div>
-            <div className="space-y-2"><Label htmlFor="room-status">Trạng thái</Label><select id="room-status" name="status" value={roomStatus} onChange={(event) => setRoomStatus(event.currentTarget.value as RoomStatus)} disabled={isSaving} className="h-10 w-full rounded-md border px-3 text-sm"><option value={RoomStatus.Available}>Khả dụng</option><option value={RoomStatus.Occupied}>Đang sử dụng</option><option value={RoomStatus.Maintenance}>Bảo trì</option></select></div>
+            <div className="space-y-2">
+              <Label htmlFor="room-status">Trạng thái</Label>
+              <select id="room-status" name="status" value={roomStatus} onChange={(event) => setRoomStatus(event.currentTarget.value as RoomStatus)} disabled={isSaving || editingRoom?.status === RoomStatus.Disabled} className="h-10 w-full rounded-md border px-3 text-sm">
+                {Object.entries(roomStatuses).filter(([value]) => value !== RoomStatus.Disabled || editingRoom?.status === RoomStatus.Disabled)
+                  .map(([value, status]) => <option key={value} value={value}>{status.label}</option>)}
+              </select>
+            </div>
             <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={isSaving || (!editingRoom && atCapacity)}>{isSaving ? "Đang lưu..." : editingRoom ? "Lưu thay đổi" : "Thêm phòng"}</Button><Button type="button" variant="outline" disabled={isSaving} onClick={() => { setShowForm(false); setEditingRoom(null); setRoomName(""); setRoomStatus(RoomStatus.Available); }}>Hủy</Button></div>
           </form>
         </PortalSection>
       ) : null}
       {message ? <p role={message.startsWith("Không thể") ? "alert" : "status"} className={`border px-4 py-3 text-sm ${message.startsWith("Không thể") ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{message}</p> : null}
-      <PortalSection title="Danh sách phòng" description={`${activeRooms.length} phòng đang quản lý`}>
-        <div className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-3">
-          <label className="sm:col-span-1">
-            <span className="sr-only">Tìm theo tên hoặc mã phòng</span>
+      <PortalSection title="Danh sách phòng">
+        <form className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-2" onSubmit={(event) => {
+          event.preventDefault();
+          setFilters(draftFilters);
+          setPage(1);
+        }}>
+          <label>
+            <span className="sr-only">Tìm theo tên phòng</span>
             <Input
-              value={search}
-              onChange={(event) => { setSearch(event.currentTarget.value); setPage(1); }}
-              placeholder="Tìm tên hoặc mã phòng"
+              value={draftFilters.search}
+              onChange={(event) => setDraftFilters({ ...draftFilters, search: event.currentTarget.value })}
+              placeholder="Tìm theo tên phòng"
               className="h-9"
             />
           </label>
           <label>
             <span className="sr-only">Lọc theo trạng thái phòng</span>
             <select
-              value={statusFilter}
-              onChange={(event) => {
-                setStatusFilter(event.currentTarget.value as RoomStatus | "all");
-                setPage(1);
-              }}
+              value={draftFilters.status}
+              onChange={(event) => setDraftFilters({ ...draftFilters, status: event.currentTarget.value as RoomStatus | "all" })}
               className="h-9 w-full rounded-md border bg-white px-3 text-sm"
             >
               <option value="all">Tất cả trạng thái</option>
-              <option value={RoomStatus.Available}>Khả dụng</option>
-              <option value={RoomStatus.Occupied}>Đang sử dụng</option>
-              <option value={RoomStatus.Maintenance}>Bảo trì</option>
+              {Object.entries(roomStatuses).map(([value, status]) => <option key={value} value={value}>{status.label}</option>)}
             </select>
           </label>
-          <label>
-            <span className="sr-only">Lọc bản ghi phòng</span>
-            <select
-              value={recordFilter}
-              onChange={(event) => {
-                setRecordFilter(
-                  event.currentTarget.value as "active" | "deleted" | "all",
-                );
-                setPage(1);
-              }}
-              className="h-9 w-full rounded-md border bg-white px-3 text-sm"
-            >
-              <option value="active">Đang quản lý</option>
-              <option value="deleted">Đã xóa</option>
-              <option value="all">Tất cả bản ghi</option>
-            </select>
-          </label>
-        </div>
+          <div className="flex gap-2 sm:col-span-2 sm:justify-end">
+            <Button type="submit" size="sm">Lọc</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => {
+              setDraftFilters(emptyRoomFilters);
+              setFilters(emptyRoomFilters);
+              setPage(1);
+            }}>Đặt lại</Button>
+          </div>
+        </form>
         {roomRows.length > 0 ? (
-          <>
-            <PortalTable caption="Danh sách phòng khám" columns={["Phòng", "Trạng thái", "Bản ghi", "Cập nhật", "Thao tác"]} rows={roomRows} />
-            <PortalPagination page={safePage} totalItems={visibleRooms.length} onPageChange={setPage} />
-          </>
+          <PortalTable caption="Danh sách phòng khám" columns={["Phòng", "Trạng thái", "Cập nhật", "Thao tác"]} rows={roomRows} />
         ) : (
           <p className="p-8 text-center text-sm text-muted-foreground">{rooms.length ? "Không có phòng phù hợp với bộ lọc." : "Chi nhánh chưa có phòng khám nào."}</p>
         )}
+        <PortalPagination page={safePage} totalItems={visibleRooms.length} onPageChange={setPage} alwaysVisible />
       </PortalSection>
     </div>
   );
@@ -1784,10 +1743,10 @@ function getRoomError(error: unknown, fallback: string) {
   ) {
     const code = error.response?.data?.error;
     if (code === "ROOM_CAPACITY_REACHED") {
-      return "Không thể thêm hoặc khôi phục phòng vì chi nhánh đã đạt sức chứa cấu hình.";
+      return "Không thể thêm phòng vì chi nhánh đã đạt số phòng tối đa.";
     }
     if (code === "ROOM_HAS_ACTIVE_APPOINTMENTS") {
-      return "Không thể xóa hoặc đưa phòng vào bảo trì vì phòng còn lịch hẹn đang chờ hoặc đã xác nhận.";
+      return "Không thể vô hiệu hóa hoặc đưa phòng vào bảo trì khi phòng còn lịch hẹn chưa hoàn tất.";
     }
     return error.response?.data?.message ?? fallback;
   }
