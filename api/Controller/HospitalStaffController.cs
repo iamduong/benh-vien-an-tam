@@ -42,4 +42,11 @@ public sealed class HospitalStaffController(HospitalStaffService service) : Cont
         Guid accountUuid,
         UpdateHospitalStaffStatusRequest request,
         CancellationToken cancellationToken = default) => await Service.UpdateStatus(hospitalUuid, accountUuid, request, cancellationToken);
+
+    [HttpPut("{accountUuid:guid}/department")]
+    public Task<IActionResult> UpdateDoctorDepartment(
+        Guid hospitalUuid,
+        Guid accountUuid,
+        UpdateHospitalStaffDepartmentRequest request,
+        CancellationToken cancellationToken) => Service.UpdateDoctorDepartment(hospitalUuid, accountUuid, request, cancellationToken);
 }

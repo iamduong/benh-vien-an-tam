@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using api.Contract.Hospital;
 using api.Lib;
@@ -28,6 +29,7 @@ public sealed class HospitalStaffService(
         if (!await CanManageStaff(hospitalUuid, PermissionAction.Read, cancellationToken))
             return Forbid();
 
+        var canUpdate = await CanManageStaff(hospitalUuid, PermissionAction.Update, cancellationToken);
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
@@ -37,11 +39,13 @@ public sealed class HospitalStaffService(
             {
                 message = "Fetched successfully",
                 data = Array.Empty<HospitalStaffResponse>(),
+                canUpdate,
                 pagination = new { page, pageSize, totalCount = 0, totalPages = 0 }
             });
 
         var allowedRoleIds = roles.Keys.ToHashSet();
         var accounts = await dbContext.Accounts
+            .AsNoTracking()
             .Where(account =>
                 account.HospitalUuid == hospitalUuid &&
                 account.DeletedAt == null &&
@@ -53,6 +57,7 @@ public sealed class HospitalStaffService(
 
         var accountIds = accounts.Select(account => account.Uuid).ToArray();
         var doctors = await dbContext.DoctorProfiles
+            .AsNoTracking()
             .Where(doctor =>
                 doctor.HospitalUuid == hospitalUuid &&
                 doctor.AccountUuid.HasValue &&
@@ -61,13 +66,17 @@ public sealed class HospitalStaffService(
             .ToListAsync(cancellationToken);
         var doctorIds = doctors.Select(doctor => doctor.Uuid).ToArray();
         var doctorDepartments = await dbContext.DoctorDepartments
+            .AsNoTracking()
             .Where(relation => doctorIds.Contains(relation.DoctorUuid))
+            .OrderBy(relation => relation.Uuid)
             .ToListAsync(cancellationToken);
+        var departmentsByDoctor = doctorDepartments.ToLookup(relation => relation.DoctorUuid);
         var departmentIds = doctorDepartments
             .Select(relation => relation.DepartmentUuid)
             .Distinct()
             .ToArray();
         var departments = await dbContext.Departments
+            .AsNoTracking()
             .Where(department => departmentIds.Contains(department.Uuid))
             .ToDictionaryAsync(department => department.Uuid, cancellationToken);
         var doctorsByAccount = doctors
@@ -77,11 +86,8 @@ public sealed class HospitalStaffService(
         var items = accounts.Select(account =>
         {
             var doctor = doctorsByAccount.GetValueOrDefault(account.Uuid);
-            var departmentUuid = doctor is null
-                ? null
-                : doctorDepartments
-                    .FirstOrDefault(relation => relation.DoctorUuid == doctor.Uuid)?
-                    .DepartmentUuid;
+            var departmentUuid = doctor is null ? null : GetCurrentDoctorDepartment(
+                doctor.DepartmentDisplay, departmentsByDoctor[doctor.Uuid], departments)?.DepartmentUuid;
             var role = roles[account.RoleUuid!.Value];
 
             return new HospitalStaffResponse
@@ -116,6 +122,7 @@ public sealed class HospitalStaffService(
         {
             message = "Fetched successfully",
             data = items.Skip((page - 1) * pageSize).Take(pageSize),
+            canUpdate,
             pagination = new
             {
                 page,
@@ -159,14 +166,7 @@ public sealed class HospitalStaffService(
                 !request.DepartmentUuid.HasValue)
                 return BadRequest(new { message = "Doctor name, specialty, and department are required", error = "DOCTOR_PROFILE_REQUIRED" });
 
-            department = await dbContext.Departments
-                .Where(item =>
-                    item.Uuid == request.DepartmentUuid &&
-                    item.Status == BaseStatus.Active &&
-                    dbContext.HospitalDepartments.Any(assignment =>
-                        assignment.HospitalUuid == hospitalUuid &&
-                        assignment.DepartmentUuid == item.Uuid))
-                .FirstOrDefaultAsync(cancellationToken);
+            department = await FindAssignedDepartment(hospitalUuid, request.DepartmentUuid.Value, cancellationToken);
             if (department is null)
                 return BadRequest(new { message = "Department is not assigned to this hospital", error = "DEPARTMENT_NOT_ASSIGNED" });
         }
@@ -246,12 +246,84 @@ public sealed class HospitalStaffService(
         return Ok(new { message = "Updated successfully", data = new { accountUuid, status = account.Status, updatedAt = account.UpdatedAt } });
     }
 
-    private Task<bool> CanManageStaff(
+    public async Task<IActionResult> UpdateDoctorDepartment(
+        Guid hospitalUuid,
+        Guid accountUuid,
+        UpdateHospitalStaffDepartmentRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanManageStaff(hospitalUuid, PermissionAction.Update, cancellationToken))
+            return Forbid();
+
+        var account = await FindStaffAccount(hospitalUuid, accountUuid, cancellationToken);
+        var role = account?.RoleUuid is Guid roleUuid
+            ? await dbContext.Roles.FindAsync([roleUuid], cancellationToken)
+            : null;
+        var doctor = await dbContext.DoctorProfiles.AsNoTracking().SingleOrDefaultAsync(item =>
+            item.AccountUuid == accountUuid && item.HospitalUuid == hospitalUuid && item.DeletedAt == null,
+            cancellationToken);
+        if (account is null || role is null || !IsDoctorRole(role) || doctor is null)
+            return NotFound(new { message = "Doctor not found in this hospital", error = "DOCTOR_NOT_FOUND" });
+
+        var department = await FindAssignedDepartment(hospitalUuid, request.DepartmentUuid, cancellationToken);
+        if (department is null)
+            return BadRequest(new { message = "Department is not assigned to this hospital", error = "DEPARTMENT_NOT_ASSIGNED" });
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var updatedAt = DateTime.UtcNow;
+        // Update the profile before its links so concurrent changes serialize on the profile row.
+        var updated = await dbContext.DoctorProfiles
+            .Where(item => item.Uuid == doctor.Uuid && item.HospitalUuid == hospitalUuid &&
+                item.DeletedAt == null && item.UpdatedAt == doctor.UpdatedAt &&
+                item.DepartmentDisplay == doctor.DepartmentDisplay)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.DepartmentDisplay, department.Name)
+                .SetProperty(item => item.UpdatedAt, updatedAt), cancellationToken);
+        if (updated == 0)
+            return Conflict(new { message = "Doctor profile has changed", error = "DOCTOR_PROFILE_CHANGED" });
+
+        var links = await dbContext.DoctorDepartments.Where(item => item.DoctorUuid == doctor.Uuid)
+            .OrderBy(item => item.Uuid).ToListAsync(cancellationToken);
+        var departmentIds = links.Select(item => item.DepartmentUuid).ToArray();
+        var departments = await dbContext.Departments.Where(item => departmentIds.Contains(item.Uuid))
+            .ToDictionaryAsync(item => item.Uuid, cancellationToken);
+        var current = GetCurrentDoctorDepartment(doctor.DepartmentDisplay, links, departments);
+        var target = links.FirstOrDefault(item => item.DepartmentUuid == department.Uuid);
+
+        if (target is null)
+        {
+            if (current is null)
+                dbContext.DoctorDepartments.Add(new DoctorDepartment
+                {
+                    Uuid = Guid.NewGuid(),
+                    DoctorUuid = doctor.Uuid,
+                    DepartmentUuid = department.Uuid
+                });
+            else
+                current.DepartmentUuid = department.Uuid;
+        }
+        else if (current is not null && current.Uuid != target.Uuid)
+        {
+            dbContext.DoctorDepartments.Remove(current);
+        }
+
+        account.UpdatedAt = updatedAt;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Ok(new { message = "Updated successfully", data = ToResponse(account, role, doctor, department) });
+    }
+
+    private Task<bool> CanManageStaff(Guid hospitalUuid, PermissionAction action, CancellationToken cancellationToken) =>
+        CanManageStaff(User, hospitalUuid, action, cancellationToken);
+
+    internal Task<bool> CanManageStaff(
+        ClaimsPrincipal user,
         Guid hospitalUuid,
         PermissionAction action,
         CancellationToken cancellationToken)
     {
-        var accountUuid = User.GetAccountUuid();
+        var accountUuid = user.GetAccountUuid();
         if (!accountUuid.HasValue)
             return Task.FromResult(false);
 
@@ -271,6 +343,19 @@ public sealed class HospitalStaffService(
                   rolePermission.Action == action
             select account.Uuid).AnyAsync(cancellationToken);
     }
+
+    internal Task<Department?> FindAssignedDepartment(Guid hospitalUuid, Guid departmentUuid, CancellationToken cancellationToken) =>
+        dbContext.Departments.FirstOrDefaultAsync(item =>
+            item.Uuid == departmentUuid && item.Status == BaseStatus.Active && item.DeletedAt == null &&
+            dbContext.HospitalDepartments.Any(assignment =>
+                assignment.HospitalUuid == hospitalUuid && assignment.DepartmentUuid == item.Uuid), cancellationToken);
+
+    private static DoctorDepartment? GetCurrentDoctorDepartment(
+        string departmentDisplay,
+        IEnumerable<DoctorDepartment> links,
+        IReadOnlyDictionary<Guid, Department> departments) =>
+        links.FirstOrDefault(item => departments.GetValueOrDefault(item.DepartmentUuid)?.Name == departmentDisplay)
+        ?? links.FirstOrDefault();
 
     private async Task<Account?> FindStaffAccount(
         Guid hospitalUuid,

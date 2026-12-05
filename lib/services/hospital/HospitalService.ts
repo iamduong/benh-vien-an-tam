@@ -83,12 +83,13 @@ export class HospitalService {
   async getAssignedDepartments(
     uuid: string,
     signal?: AbortSignal,
+    page = 1,
   ): Promise<ApiResponse<PaginatedData<Department>>> {
     const response = await httpClient.get<HospitalListApiResponse<Department>>(
       `/hospitals/${encodeURIComponent(uuid)}/departments`,
       {
-      params: { page: 1, pageSize: 100 },
-      signal,
+        params: { page, pageSize: 100 },
+        signal,
       },
     );
 

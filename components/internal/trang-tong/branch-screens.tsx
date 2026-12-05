@@ -25,6 +25,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { HospitalWorkingScreen } from "@/components/internal/trang-tong/working-hours-screens";
 import { DoctorShiftAssignmentScreen } from "@/components/internal/trang-tong/doctor-shift-assignment-screen";
 import { HospitalReviewsScreen } from "@/components/internal/trang-tong/hospital-reviews-screen";
@@ -1021,6 +1029,11 @@ function StaffAccountsScreen() {
   const [doctorName, setDoctorName] = useState("");
   const [specialty, setSpecialty] = useState("");
   const [departmentUuid, setDepartmentUuid] = useState("");
+  const [departmentEdit, setDepartmentEdit] = useState<{
+    member: HospitalStaffMember;
+    departmentUuid: string;
+    error: string;
+  } | null>(null);
   const [state, setState] = useState<
     | { status: "loading" }
     | { status: "error"; message: string }
@@ -1030,6 +1043,7 @@ function StaffAccountsScreen() {
         staff: HospitalStaffMember[];
         departments: Department[];
         roles: RoleItem[];
+        canUpdate: boolean;
       }
   >({ status: "loading" });
 
@@ -1052,8 +1066,8 @@ function StaffAccountsScreen() {
         const roles = allRoles.filter(
           (role) => role.scope === AccessScope.Hospital && isStaffRole(role),
         );
-        const remainingPages = await Promise.all(
-          Array.from(
+        const [remainingPages, remainingDepartmentPages] = await Promise.all([
+          Promise.all(Array.from(
             { length: Math.max(staffResponse.data.TotalPages - 1, 0) },
             (_, index) =>
               staffService.getAll(
@@ -1061,8 +1075,12 @@ function StaffAccountsScreen() {
                 { page: index + 2, pageSize: 100 },
                 controller.signal,
               ),
-          ),
-        );
+          )),
+          Promise.all(Array.from(
+            { length: Math.max(departmentsResponse.data.TotalPages - 1, 0) },
+            (_, index) => hospitalService.getAssignedDepartments(hospital.uuid, controller.signal, index + 2),
+          )),
+        ]);
 
         if (active) {
           setState({
@@ -1072,8 +1090,12 @@ function StaffAccountsScreen() {
               ...staffResponse.data.Items,
               ...remainingPages.flatMap((page) => page.data.Items),
             ],
-            departments: departmentsResponse.data.Items,
+            departments: [
+              ...departmentsResponse.data.Items,
+              ...remainingDepartmentPages.flatMap((page) => page.data.Items),
+            ],
             roles,
+            canUpdate: staffResponse.data.canUpdate,
           });
           setRoleUuid((current) =>
             current || roles.find((role) => !isDoctorStaffRole(role))?.uuid || roles[0]?.uuid || "",
@@ -1113,7 +1135,7 @@ function StaffAccountsScreen() {
     );
   }
 
-  const { hospital, staff, departments, roles } = state;
+  const { hospital, staff, departments, roles, canUpdate } = state;
   const normalizedSearch = search.trim().toLocaleLowerCase("vi");
   const filteredStaff = staff.filter((member) => {
     const matchesRole = roleFilter === "all" || member.roleUuid === roleFilter;
@@ -1222,6 +1244,35 @@ function StaffAccountsScreen() {
     }
   }
 
+  async function saveDoctorDepartment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canUpdate || isSaving || !departmentEdit?.departmentUuid ||
+        departmentEdit.departmentUuid === departmentEdit.member.departmentUuid) return;
+
+    setIsSaving(true);
+    setDepartmentEdit({ ...departmentEdit, error: "" });
+    setMessage("");
+    try {
+      const { data } = await staffService.updateDoctorDepartment(
+        hospital.uuid,
+        departmentEdit.member.accountUuid,
+        departmentEdit.departmentUuid,
+      );
+      setState((current) => current.status === "success"
+        ? { ...current, staff: current.staff.map((item) => item.accountUuid === data.accountUuid ? data : item) }
+        : current);
+      setDepartmentEdit(null);
+      setMessage(`Đã đổi chuyên khoa của ${data.DisplayName} sang ${data.DepartmentName}.`);
+    } catch (error) {
+      setDepartmentEdit({
+        ...departmentEdit,
+        error: getStaffError(error, "Không thể đổi chuyên khoa. Vui lòng thử lại."),
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   const rows = paginatedStaff.map((member) => [
     <div key={`${member.accountUuid}-identity`}>
       <p className="font-medium">{member.DisplayName}</p>
@@ -1247,16 +1298,21 @@ function StaffAccountsScreen() {
       dateStyle: "short",
       timeStyle: "short",
     }).format(member.updatedAt),
-    <Button
-      key={`${member.accountUuid}-action`}
-      type="button"
-      size="sm"
-      variant={member.status === BaseStatus.Active ? "outline" : "default"}
-      disabled={isSaving}
-      onClick={() => toggleStatus(member)}
-    >
-      {member.status === BaseStatus.Active ? "Vô hiệu hóa" : "Kích hoạt"}
-    </Button>,
+    <div key={`${member.accountUuid}-actions`} className="flex flex-wrap gap-2">
+      {canUpdate && member.doctorUuid ? (
+        <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => setDepartmentEdit({
+          member,
+          departmentUuid: departments.find((department) => department.uuid === member.departmentUuid)?.uuid ?? "",
+          error: "",
+        })}><Pencil />Đổi chuyên khoa</Button>
+      ) : null}
+      {canUpdate ? (
+        <Button type="button" size="sm" variant={member.status === BaseStatus.Active ? "outline" : "default"}
+          disabled={isSaving} onClick={() => toggleStatus(member)}>
+          {member.status === BaseStatus.Active ? "Vô hiệu hóa" : "Kích hoạt"}
+        </Button>
+      ) : null}
+    </div>,
   ]);
 
   return (
@@ -1289,6 +1345,38 @@ function StaffAccountsScreen() {
           {message}
         </p>
       ) : null}
+      <Dialog open={Boolean(departmentEdit)} onOpenChange={(open) => {
+        if (!open && !isSaving) setDepartmentEdit(null);
+      }}>
+        {departmentEdit ? (
+          <DialogContent>
+            <form className="space-y-4" onSubmit={saveDoctorDepartment}>
+              <DialogHeader>
+                <DialogTitle>Đổi chuyên khoa</DialogTitle>
+                <DialogDescription>{departmentEdit.member.DisplayName} · {departmentEdit.member.DepartmentName ?? "Chưa gán chuyên khoa"}</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-2">
+                <Label htmlFor="staff-new-department">Chuyên khoa mới</Label>
+                <select id="staff-new-department" value={departmentEdit.departmentUuid} required
+                  disabled={isSaving || departments.length === 0}
+                  onChange={(event) => setDepartmentEdit({ ...departmentEdit, departmentUuid: event.currentTarget.value, error: "" })}
+                  className="h-10 w-full rounded-md border px-3 text-sm">
+                  <option value="">Chọn chuyên khoa</option>
+                  {departments.map((department) => <option key={department.uuid} value={department.uuid}>{department.name}</option>)}
+                </select>
+                {departments.length === 0 ? <p className="text-sm text-muted-foreground">Chi nhánh chưa có chuyên khoa đang hoạt động.</p> : null}
+                {departmentEdit.error ? <p role="alert" className="text-sm text-destructive">{departmentEdit.error}</p> : null}
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={isSaving} onClick={() => setDepartmentEdit(null)}>Hủy</Button>
+                <Button type="submit" disabled={isSaving || !departmentEdit.departmentUuid || departmentEdit.departmentUuid === departmentEdit.member.departmentUuid}>
+                  {isSaving ? "Đang lưu..." : "Lưu chuyên khoa"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        ) : null}
+      </Dialog>
       {showForm ? (
         <PortalSection
           title="Tạo tài khoản nhân sự"
@@ -1583,6 +1671,7 @@ function getRoomError(error: unknown, fallback: string) {
 
 function getStaffError(error: unknown, fallback: string) {
   if (isAxiosError<{ error?: string; message?: string }>(error)) {
+    if (error.response?.status === 403) return "Không thể thực hiện vì bạn thiếu quyền nhân sự cho chi nhánh này.";
     switch (error.response?.data?.error) {
       case "PHONE_ALREADY_EXISTS":
         return "Số điện thoại này đã được sử dụng cho một tài khoản khác.";
@@ -1590,6 +1679,10 @@ function getStaffError(error: unknown, fallback: string) {
         return "Chuyên khoa đã chọn chưa được gán cho chi nhánh.";
       case "DOCTOR_PROFILE_REQUIRED":
         return "Vui lòng nhập họ tên, chuyên môn và chuyên khoa cho bác sĩ.";
+      case "DOCTOR_NOT_FOUND":
+        return "Không tìm thấy hồ sơ bác sĩ tại chi nhánh này.";
+      case "DOCTOR_PROFILE_CHANGED":
+        return "Hồ sơ bác sĩ vừa thay đổi. Vui lòng tải lại trang và thử lại.";
       case "STAFF_ROLES_NOT_CONFIGURED":
         return "Backend chưa cấu hình đầy đủ các vai trò nhân sự.";
       case "INVALID_STAFF_ROLE":

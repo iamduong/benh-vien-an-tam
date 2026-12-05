@@ -58,6 +58,7 @@ type StaffApiDto = {
 type StaffListApiResponse = {
   message: string;
   data: StaffApiDto[];
+  canUpdate: boolean;
   pagination: {
     page: number;
     pageSize: number;
@@ -85,7 +86,7 @@ export class StaffService {
     hospitalUuid: Guid,
     query: HospitalStaffQuery = {},
     signal?: AbortSignal,
-  ): Promise<ApiResponse<PaginatedData<HospitalStaffMember>>> {
+  ): Promise<ApiResponse<PaginatedData<HospitalStaffMember> & { canUpdate: boolean }>> {
     const response = await httpClient.get<StaffListApiResponse>(
       `/hospitals/${encodeURIComponent(hospitalUuid)}/staff`,
       { params: query, signal },
@@ -98,6 +99,7 @@ export class StaffService {
         PageSize: response.data.pagination.pageSize,
         TotalItems: response.data.pagination.totalCount,
         TotalPages: response.data.pagination.totalPages,
+        canUpdate: response.data.canUpdate === true,
       },
     };
   }
@@ -140,6 +142,18 @@ export class StaffService {
         updatedAt: new Date(response.data.data.updatedAt),
       },
     };
+  }
+
+  async updateDoctorDepartment(
+    hospitalUuid: Guid,
+    accountUuid: Guid,
+    departmentUuid: Guid,
+  ): Promise<ApiResponse<HospitalStaffMember>> {
+    const { data } = await httpClient.put<StaffApiResponse>(
+      `/hospitals/${encodeURIComponent(hospitalUuid)}/staff/${encodeURIComponent(accountUuid)}/department`,
+      { departmentUuid },
+    );
+    return { message: data.message, data: toStaffMember(data.data) };
   }
 }
 
