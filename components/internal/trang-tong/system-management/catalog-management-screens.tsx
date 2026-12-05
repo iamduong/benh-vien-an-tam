@@ -125,6 +125,7 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
   const [filterDraft, setFilterDraft] = useState(defaultFilters);
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [draft, setDraft] = useState<T | null>(null);
   const [draftMode, setDraftMode] = useState<"create" | "edit" | null>(null);
@@ -139,11 +140,11 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
     const matchesVisibility = visibility === "all" || (visibility === "deleted" ? isDeleted(item) : !isDeleted(item));
     return matchesQuery && matchesStatus && matchesVisibility;
   });
-  const totalPages = Math.max(1, Math.ceil(filteredItems.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginatedItems = filteredItems.slice(
-    (safePage - 1) * INTERNAL_PAGE_SIZE,
-    safePage * INTERNAL_PAGE_SIZE,
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
   );
   const detailItem = items.find((item) => item.uuid === detailId) ?? null;
   const activeCount = items.filter((item) => !isDeleted(item) && item.status === BaseStatus.Active).length;
@@ -352,7 +353,7 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
         {rows.length ? (
           <>
             <PortalTable caption={`Danh sách ${config.title.toLocaleLowerCase("vi")}`} columns={[...config.columns, "Trạng thái", "Thao tác"]} rows={rows} />
-            <PortalPagination page={safePage} totalItems={filteredItems.length} onPageChange={setPage} />
+            <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredItems.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} />
           </>
         ) : (
           <div className="p-10 text-center text-sm text-muted-foreground">Không có bản ghi phù hợp với bộ lọc.</div>
@@ -447,6 +448,45 @@ function CommonDetail({ item, children }: { item: ManagedRecord; children: React
 
 function MarkdownDetail({ title, content }: { title: string; content: string }) {
   return <section className="rounded-lg border p-5"><h3 className="mb-3 font-semibold text-[#173b57]">{title}</h3><SafeMarkdown content={content} /></section>;
+}
+
+function MedicalServiceDetail({ item }: { item: MedicalService }) {
+  return (
+    <div className="space-y-5">
+      <section className="grid gap-5 overflow-hidden rounded-xl border bg-slate-50 p-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+        <div className="flex min-h-32 items-center justify-center overflow-hidden rounded-lg border bg-white">
+          {item.image ? (
+            <img src={item.image} alt={`Hình ảnh ${item.name}`} className="h-full min-h-32 w-full object-cover" />
+          ) : (
+            <Activity className="size-10 text-muted-foreground" aria-hidden="true" />
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col justify-center">
+          <p className="text-xs font-semibold uppercase tracking-wide text-primary">Dịch vụ y tế</p>
+          <h3 className="mt-1 text-xl font-bold text-[#173b57]">{item.name}</h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {item.isFeatured ? "Dịch vụ nổi bật trong danh mục." : "Dịch vụ đang được quản lý trong danh mục dùng chung."}
+          </p>
+        </div>
+      </section>
+
+      <section className="rounded-xl border bg-white p-5">
+        <h3 className="mb-4 font-semibold text-[#173b57]">Thông tin dịch vụ</h3>
+        <DetailGrid>
+          <DetailItem label="Slug" value={<span className="break-all font-mono text-xs">{item.slug}</span>} />
+          <DetailItem label="Giá tham chiếu" value={moneyFormatter.format(item.price)} />
+          <DetailItem label="Trạng thái" value={<RecordStatus item={item} />} />
+          <DetailItem label="Bảo hiểm" value={item.isInsured ? `Có · tối đa ${Math.round(item.insuranceCap * 100)}%` : "Không áp dụng"} />
+          <DetailItem label="Dịch vụ nổi bật" value={item.isFeatured ? "Có" : "Không"} />
+          <DetailItem label="Ngày tạo" value={dateFormatter.format(item.createdAt)} />
+          <DetailItem label="Cập nhật lần cuối" value={dateFormatter.format(item.updatedAt)} />
+        </DetailGrid>
+      </section>
+
+      <MarkdownDetail title="Mô tả dịch vụ" content={item.description} />
+      <MarkdownDetail title="Chi tiết thực hiện" content={item.detailService} />
+    </div>
+  );
 }
 
 function mapToHospital(item: AdminHospitalItem): Hospital {
@@ -770,14 +810,14 @@ export function MedicalServicesManagementScreen() {
     eyebrow: "Danh mục chuyên môn",
     title: "Dịch vụ y tế",
     singular: "dịch vụ y tế",
-    description: "Quản lý giá, quyền lợi bảo hiểm, lịch thực hiện và nội dung dịch vụ dùng chung.",
+     description: "Quản lý giá, quyền lợi bảo hiểm và nội dung dịch vụ dùng chung.",
     icon: <Activity className="size-5" />,
     initialItems: services,
-    columns: ["Dịch vụ", "Giá", "Giờ thực hiện", "Bảo hiểm", "Nổi bật", "Cập nhật"],
-    searchText: (item) => `${item.name} ${item.slug} ${item.description} ${item.workingHour}`,
-    renderCells: (item) => [<div key="name"><div className="font-semibold">{item.name}</div><div className="mt-1 text-xs text-muted-foreground">/{item.slug}</div></div>, moneyFormatter.format(item.price), item.workingHour, item.isInsured ? `${Math.round(item.insuranceCap * 100)}%` : "Không", item.isFeatured ? "Có" : "Không", dateFormatter.format(item.updatedAt)],
-    renderDetail: (item) => <><CommonDetail item={item}><DetailItem label="slug" value={item.slug} /><DetailItem label="Giá tham chiếu" value={moneyFormatter.format(item.price)} /><DetailItem label="Giờ thực hiện" value={item.workingHour} /><DetailItem label="Bảo hiểm" value={item.isInsured ? `Có, tối đa ${Math.round(item.insuranceCap * 100)}%` : "Không"} /><DetailItem label="Dịch vụ nổi bật" value={item.isFeatured ? "Có" : "Không"} /><DetailItem label="Hình ảnh" value={item.image} /></CommonDetail><MarkdownDetail title="Mô tả" content={item.description} /><MarkdownDetail title="Chi tiết dịch vụ" content={item.detailService} /></>,
-    renderForm: (item, update) => <><Field label="Tên dịch vụ"><Input required value={item.name} onChange={(event) => update("name", event.target.value)} /></Field><Field label="slug"><Input required value={item.slug} onChange={(event) => update("slug", event.target.value)} /></Field><Field label="Giá tham chiếu"><Input required min={0} type="number" value={item.price} onChange={(event) => update("price", Number(event.target.value))} /></Field><Field label="Giờ thực hiện"><Input value={item.workingHour} onChange={(event) => update("workingHour", event.target.value)} /></Field><Field label="Trạng thái"><StatusField value={item.status} onChange={(value) => update("status", value)} /></Field><Field label="Mức chi trả bảo hiểm (0-1)"><Input min={0} max={1} step={0.1} type="number" disabled={!item.isInsured} value={item.insuranceCap} onChange={(event) => update("insuranceCap", Number(event.target.value))} /></Field><Field label="Tùy chọn" wide><div className="flex flex-wrap gap-6 rounded-md border p-3 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={item.isInsured} onChange={(event) => update("isInsured", event.target.checked)} />Áp dụng bảo hiểm</label><label className="flex items-center gap-2"><input type="checkbox" checked={item.isFeatured} onChange={(event) => update("isFeatured", event.target.checked)} />Dịch vụ nổi bật</label></div></Field><MarkdownField label="Mô tả (Markdown)" value={item.description} onChange={(value) => update("description", value)} /><MarkdownField label="Chi tiết dịch vụ (Markdown)" value={item.detailService} onChange={(value) => update("detailService", value)} /></>,
+     columns: ["Dịch vụ", "Giá", "Bảo hiểm", "Nổi bật", "Cập nhật"],
+     searchText: (item) => `${item.name} ${item.slug} ${item.description}`,
+     renderCells: (item) => [<div key="name"><div className="font-semibold">{item.name}</div><div className="mt-1 text-xs text-muted-foreground">/{item.slug}</div></div>, moneyFormatter.format(item.price), item.isInsured ? `${Math.round(item.insuranceCap * 100)}%` : "Không", item.isFeatured ? "Có" : "Không", dateFormatter.format(item.updatedAt)],
+     renderDetail: (item) => <MedicalServiceDetail item={item} />,
+     renderForm: (item, update) => <><Field label="Tên dịch vụ"><Input required value={item.name} onChange={(event) => update("name", event.target.value)} /></Field><Field label="slug"><Input required value={item.slug} onChange={(event) => update("slug", event.target.value)} /></Field><Field label="Giá tham chiếu"><Input required min={0} type="number" value={item.price} onChange={(event) => update("price", Number(event.target.value))} /></Field><Field label="Trạng thái"><StatusField value={item.status} onChange={(value) => update("status", value)} /></Field><Field label="Mức chi trả bảo hiểm (0-1)"><Input min={0} max={1} step={0.1} type="number" disabled={!item.isInsured} value={item.insuranceCap} onChange={(event) => update("insuranceCap", Number(event.target.value))} /></Field><Field label="Tùy chọn" wide><div className="flex flex-wrap gap-6 rounded-md border p-3 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={item.isInsured} onChange={(event) => update("isInsured", event.target.checked)} />Áp dụng bảo hiểm</label><label className="flex items-center gap-2"><input type="checkbox" checked={item.isFeatured} onChange={(event) => update("isFeatured", event.target.checked)} />Dịch vụ nổi bật</label></div></Field><MarkdownField label="Mô tả (Markdown)" value={item.description} onChange={(value) => update("description", value)} /><MarkdownField label="Chi tiết dịch vụ (Markdown)" value={item.detailService} onChange={(value) => update("detailService", value)} /></>,
     createDraft: createEmptyMedicalService,
     onCreate: createService,
     onSave: saveService,
@@ -803,7 +843,6 @@ function mapToMedicalServiceRequest(item: MedicalService): MedicalServiceRequest
     price: item.price,
     description: item.description,
     detailService: item.detailService,
-    workingHour: item.workingHour,
     isInsured: item.isInsured,
     insuranceCap: item.isInsured ? item.insuranceCap : 0,
     isFeatured: item.isFeatured,
@@ -820,7 +859,6 @@ function createEmptyMedicalService(): MedicalService {
     price: 0,
     description: "",
     detailService: "",
-    workingHour: "",
     status: BaseStatus.Active,
     isInsured: false,
     insuranceCap: 0,

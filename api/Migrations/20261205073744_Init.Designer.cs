@@ -12,8 +12,8 @@ using api.Lib;
 namespace api.Migrations
 {
     [DbContext(typeof(DBContext))]
-    [Migration("20261201014404_AddAppointmentPatientContact")]
-    partial class AddAppointmentPatientContact
+    [Migration("20261205073744_Init")]
+    partial class Init
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

@@ -1,7 +1,13 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 
+const apiBaseUrl =
+  process.env.NEXT_PUBLIC_API_BASE_URL ??
+  (typeof window === "undefined"
+    ? `${process.env.API_BACKEND_ORIGIN ?? "http://localhost:5212"}/api`
+    : "/api");
+
 export const httpClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api",
+  baseURL: apiBaseUrl,
   withCredentials: true,
   timeout: 10_000,
   headers: {

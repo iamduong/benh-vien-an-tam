@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { INTERNAL_PAGE_SIZE, PortalPageHeader, PortalPagination, PortalSection, StatusPill } from "@/components/internal/portal-ui";
 import { WeeklySchedule } from "@/components/internal/trang-tong/working-hours-screens";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
+import { useToast } from "@/components/toast/toast-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,15 +28,20 @@ type LoadState = { status: "loading" } | { status: "error"; message: string } | 
 };
 
 export function DoctorShiftAssignmentScreen() {
+  const { success, error: showError } = useToast();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [doctorSearch, setDoctorSearch] = useState("");
   const [draftDoctorSearch, setDraftDoctorSearch] = useState("");
+  const [roomSearch, setRoomSearch] = useState("");
+  const [draftRoomSearch, setDraftRoomSearch] = useState("");
+  const [departmentSearch, setDepartmentSearch] = useState("");
+  const [draftDepartmentSearch, setDraftDepartmentSearch] = useState("");
   const [doctorPage, setDoctorPage] = useState(1);
+  const [doctorPageSize, setDoctorPageSize] = useState(INTERNAL_PAGE_SIZE);
   const [doctorUuid, setDoctorUuid] = useState("");
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,8 +64,7 @@ export function DoctorShiftAssignmentScreen() {
       if (!active) return;
       const doctors = [...doctorResponse.data.Items, ...doctorPages.flatMap((page) => page.data.Items)];
       const rooms = [...roomResponse.data.Items, ...roomPages.flatMap((page) => page.data.Items)];
-      const selectedDoctorUuid = doctors[0]?.uuid ?? "";
-      const schedules = scheduleResponse.data;
+       const schedules = scheduleResponse.data;
       setState({
         status: "success",
         doctors,
@@ -67,8 +72,8 @@ export function DoctorShiftAssignmentScreen() {
         workings: workingResponse.data.assignedWorkings,
         schedules,
       });
-      setDoctorUuid(selectedDoctorUuid);
-      setSelections(scheduleSelections(schedules, selectedDoctorUuid));
+       setDoctorUuid("");
+       setSelections({});
     }).catch((error: unknown) => {
       if (active && !controller.signal.aborted) {
         setState({ status: "error", message: getError(error, "Không thể tải dữ liệu phân ca.") });
@@ -80,15 +85,36 @@ export function DoctorShiftAssignmentScreen() {
   const data = state.status === "success" ? state : null;
   const filteredDoctors = useMemo(() => {
     const keyword = doctorSearch.trim().toLocaleLowerCase("vi-VN");
+    const roomKeyword = roomSearch.trim().toLocaleLowerCase("vi-VN");
+    const departmentKeyword = departmentSearch.trim().toLocaleLowerCase("vi-VN");
     return (data?.doctors ?? []).filter((doctor) =>
-      !keyword || `${doctor.name} ${doctor.specialty} ${doctor.departmentDisplay} ${doctor.workplace}`
-        .toLocaleLowerCase("vi-VN").includes(keyword),
+      (!keyword || `${doctor.name} ${doctor.specialty} ${doctor.departmentDisplay} ${doctor.workplace}`
+        .toLocaleLowerCase("vi-VN").includes(keyword)) &&
+      (!departmentKeyword || `${doctor.departmentDisplay} ${doctor.specialty}`
+        .toLocaleLowerCase("vi-VN").includes(departmentKeyword)) &&
+      (!roomKeyword || (data?.rooms ?? []).some((room) =>
+        room.name.toLocaleLowerCase("vi-VN").includes(roomKeyword) &&
+        (data?.schedules ?? []).some((schedule) =>
+          schedule.doctorUuid === doctor.uuid && schedule.roomUuid === room.uuid,
+        ),
+      )),
     );
-  }, [data?.doctors, doctorSearch]);
+  }, [data?.doctors, data?.rooms, data?.schedules, departmentSearch, doctorSearch, roomSearch]);
   const selectedDoctor = data?.doctors.find((doctor) => doctor.uuid === doctorUuid);
+  const roomOptions = useMemo(
+    () => [...(data?.rooms ?? [])].sort((a, b) => a.name.localeCompare(b.name, "vi")),
+    [data?.rooms],
+  );
+  const departmentOptions = useMemo(
+    () => [...new Set((data?.doctors ?? [])
+      .map((doctor) => doctor.departmentDisplay || doctor.specialty)
+      .filter((value): value is string => Boolean(value)))]
+      .sort((a, b) => a.localeCompare(b, "vi")),
+    [data?.doctors],
+  );
   const selectedWorkings = (data?.workings ?? []).filter((item) => selections[item.workingUuid]);
-  const safeDoctorPage = Math.min(doctorPage, Math.max(1, Math.ceil(filteredDoctors.length / INTERNAL_PAGE_SIZE)));
-  const paginatedDoctors = filteredDoctors.slice((safeDoctorPage - 1) * INTERNAL_PAGE_SIZE, safeDoctorPage * INTERNAL_PAGE_SIZE);
+  const safeDoctorPage = Math.min(doctorPage, Math.max(1, Math.ceil(filteredDoctors.length / doctorPageSize)));
+  const paginatedDoctors = filteredDoctors.slice((safeDoctorPage - 1) * doctorPageSize, safeDoctorPage * doctorPageSize);
   const hasUnavailableRoom = selectedWorkings.some((working) =>
     !data?.rooms.some((room) => room.uuid === selections[working.workingUuid]),
   );
@@ -96,7 +122,6 @@ export function DoctorShiftAssignmentScreen() {
   function selectDoctor(uuid: string) {
     setDoctorUuid(uuid);
     setSelections(scheduleSelections(data?.schedules ?? [], uuid));
-    setMessage("");
   }
 
   function toggleWorking(working: HospitalWorkingSlot) {
@@ -113,7 +138,6 @@ export function DoctorShiftAssignmentScreen() {
   async function saveSchedule() {
     if (!doctorUuid || !selectedWorkings.length || hasUnavailableRoom) return;
     setSaving(true);
-    setMessage("");
     try {
       const response = await doctorScheduleService.replace({
         doctorUuid,
@@ -122,13 +146,13 @@ export function DoctorShiftAssignmentScreen() {
           roomUuid: selections[working.workingUuid],
         })),
       });
-      setMessage(response.message);
+      success(response.message || "Đã cập nhật lịch làm việc bác sĩ.");
       setState((current) => current.status === "success" ? {
         ...current,
         schedules: [...current.schedules.filter((schedule) => schedule.doctorUuid !== doctorUuid), ...response.data],
       } : current);
     } catch (error) {
-      setMessage(getError(error, "Không thể lưu thời khóa biểu."));
+      showError("Không thể lưu thời khóa biểu", getError(error, "Vui lòng thử lại."));
     } finally {
       setSaving(false);
     }
@@ -146,29 +170,39 @@ export function DoctorShiftAssignmentScreen() {
         actions={selectedDoctor ? <StatusPill tone="blue">Đang xếp lịch: {selectedDoctor.name}</StatusPill> : undefined}
       />
 
-      {message ? (
-        <p role="status" className={`border px-4 py-3 text-sm font-medium ${message.includes("công bố") ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-red-200 bg-red-50 text-red-700"}`}>
-          {message}
-        </p>
-      ) : null}
-
       <PortalSection title="Chọn bác sĩ" description={`${filteredDoctors.length} bác sĩ phù hợp`}>
-        <form className="flex flex-wrap gap-2 border-b bg-slate-50 p-4" onSubmit={(event) => {
+        <form className="flex flex-wrap items-center gap-3 border-b bg-slate-50 p-4" onSubmit={(event) => {
           event.preventDefault();
           setDoctorSearch(draftDoctorSearch);
+          setRoomSearch(draftRoomSearch);
+          setDepartmentSearch(draftDepartmentSearch);
           setDoctorPage(1);
         }}>
-          <label className="relative min-w-48 flex-1 sm:max-w-md">
+          <label className="relative min-w-56 flex-1">
             <span className="sr-only">Lọc bác sĩ</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={draftDoctorSearch} onChange={(event) => setDraftDoctorSearch(event.currentTarget.value)} placeholder="Tìm tên, chuyên khoa hoặc nơi làm việc..." className="bg-white pl-9" />
+            <Input value={draftDoctorSearch} onChange={(event) => setDraftDoctorSearch(event.currentTarget.value)} placeholder="Tìm tên hoặc nơi làm việc..." className="h-10 bg-white pl-9" />
           </label>
-          <Button type="submit" size="sm">Lọc</Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => {
+          <select aria-label="Lọc theo phòng" value={draftRoomSearch} onChange={(event) => setDraftRoomSearch(event.currentTarget.value)} className="h-10 w-full rounded-md border bg-white px-3 text-sm sm:w-48">
+            <option value="">Tất cả phòng</option>
+            {roomOptions.map((room) => <option key={room.uuid} value={room.name}>{room.name}</option>)}
+          </select>
+          <select aria-label="Lọc theo khoa khám" value={draftDepartmentSearch} onChange={(event) => setDraftDepartmentSearch(event.currentTarget.value)} className="h-10 w-full rounded-md border bg-white px-3 text-sm sm:w-52">
+            <option value="">Tất cả khoa khám</option>
+            {departmentOptions.map((department) => <option key={department} value={department}>{department}</option>)}
+          </select>
+          <div className="ml-auto flex gap-2">
+            <Button type="button" variant="outline" className="h-10 px-4" onClick={() => {
             setDraftDoctorSearch("");
             setDoctorSearch("");
+            setDraftRoomSearch("");
+            setRoomSearch("");
+            setDraftDepartmentSearch("");
+            setDepartmentSearch("");
             setDoctorPage(1);
-          }}>Đặt lại</Button>
+            }}>Đặt lại</Button>
+            <Button type="submit" className="h-10 px-4">Lọc</Button>
+          </div>
         </form>
         {paginatedDoctors.length ? (
           <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -195,7 +229,17 @@ export function DoctorShiftAssignmentScreen() {
             })}
           </div>
         ) : <EmptyState message="Không tìm thấy bác sĩ phù hợp." />}
-        <PortalPagination page={safeDoctorPage} totalItems={filteredDoctors.length} onPageChange={setDoctorPage} alwaysVisible />
+        <PortalPagination
+          page={safeDoctorPage}
+          pageSize={doctorPageSize}
+          totalItems={filteredDoctors.length}
+          onPageChange={setDoctorPage}
+          onPageSizeChange={(value) => {
+            setDoctorPageSize(value);
+            setDoctorPage(1);
+          }}
+          alwaysVisible
+        />
       </PortalSection>
 
       {selectedDoctor ? (

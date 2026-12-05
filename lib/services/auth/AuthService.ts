@@ -30,6 +30,40 @@ type RegisterResultResponse = {
   email: string | null;
 };
 
+type AuthErrorPayload = {
+  message?: string;
+  errors?: Record<string, string | string[]>;
+};
+
+function mapAuthErrorFields(
+  errors: AuthErrorPayload["errors"],
+): Partial<Record<AuthField, string>> {
+  if (!errors) return {};
+
+  const fieldNames: Record<string, AuthField> = {
+    phone: "phone",
+    password: "password",
+    name: "name",
+    gender: "gender",
+    birthdate: "birthdate",
+    email: "email",
+    confirmpassword: "confirmPassword",
+  };
+
+  return Object.entries(errors).reduce<Partial<Record<AuthField, string>>>(
+    (mapped, [field, message]) => {
+      const mappedField = fieldNames[field.toLowerCase()];
+      if (mappedField) {
+        mapped[mappedField] = Array.isArray(message)
+          ? message.join(" ")
+          : message;
+      }
+      return mapped;
+    },
+    {},
+  );
+}
+
 function mapSession(response: AuthApiSession): AuthLoginResult {
   const { account, profile, role } = response;
   const mappedAccount = mapAccount(account);
@@ -118,10 +152,24 @@ export class AuthService {
   }
 
   async register(request: RegisterPatientRequest): Promise<void> {
-    await httpClient.post<ApiResponse<RegisterResultResponse>>(
-      "/auth/register",
-      request,
-    );
+    try {
+      await httpClient.post<ApiResponse<RegisterResultResponse>>(
+        "/auth/register",
+        request,
+      );
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        const payload = error.response?.data as AuthErrorPayload | undefined;
+        const fieldErrors = mapAuthErrorFields(payload?.errors);
+        throw new AuthServiceError(
+          Object.keys(fieldErrors).length
+            ? "Thông tin đăng ký đã được sử dụng hoặc không hợp lệ."
+            : payload?.message ?? "Đăng ký không thành công.",
+          fieldErrors,
+        );
+      }
+      throw error;
+    }
   }
 
   async getCurrentSession(): Promise<AuthSession | null> {

@@ -37,6 +37,7 @@ export function InventoryListScreen() {
   const [sort, setSort] = useState("name");
   const [appliedFilters, setAppliedFilters] = useState<InventoryFilters>(initialFilters);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
   const [selectedItem, setSelectedItem] = useState<WarehouseInventory | null>(null);
   const [exporting, setExporting] = useState<WarehouseInventory | null>(null);
   const [quantity, setQuantity] = useState(1);
@@ -54,9 +55,9 @@ export function InventoryListScreen() {
       (appliedFilters.stock === "all" || inventoryStockLevel(item) === appliedFilters.stock))
     .sort((left, right) => compareInventory(left, right, appliedFilters.sort)), [appliedFilters, items]);
   const unitOptions = Array.from(new Set(items.map((item) => item.unit))).sort((left, right) => getMedicineUnitLabel(left).localeCompare(getMedicineUnitLabel(right), "vi"));
-  const totalPages = Math.max(1, Math.ceil(filtered.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paginated = filtered.slice((safePage - 1) * INTERNAL_PAGE_SIZE, safePage * INTERNAL_PAGE_SIZE);
+  const paginated = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalValue = items.reduce((sum, item) => sum + item.quantity * item.price, 0);
   const warningCount = items.filter((item) => inventoryStockLevel(item) !== "healthy").length;
@@ -138,7 +139,7 @@ export function InventoryListScreen() {
         </div>
       </form>
       {rows.length ? <PortalTable caption="Tồn kho thuốc" columns={["Thuốc", "Đơn vị", "Số lượng", "Tối thiểu", "Đơn giá", "Giá trị tồn", "Mức tồn", "Thao tác"]} rows={rows} /> : <Empty />}
-      <PortalPagination page={safePage} totalItems={filtered.length} onPageChange={setPage} alwaysVisible />
+       <PortalPagination page={safePage} pageSize={pageSize} totalItems={filtered.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} alwaysVisible />
     </PortalSection>
   </div>;
 }

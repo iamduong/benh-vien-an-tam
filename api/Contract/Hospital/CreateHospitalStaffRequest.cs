@@ -17,6 +17,26 @@ public class UpdateHospitalStaffRequest
     [StringLength(100, MinimumLength = 2)]
     public string? Specialty { get; init; }
 
+    [StringLength(500)]
+    public string? Avatar { get; init; }
+
+    [StringLength(200)]
+    public string? Slug { get; init; }
+
+    [StringLength(4000)]
+    public string? Introduction { get; init; }
+
+    [StringLength(6000)]
+    public string? Expertise { get; init; }
+
+    [StringLength(300)]
+    public string? Workplace { get; init; }
+
+    [StringLength(50)]
+    public string? MedicalCode { get; init; }
+
+    public bool? IsFeatured { get; init; }
+
     public Guid? DepartmentUuid { get; init; }
 
     [EmailAddress, StringLength(254)]

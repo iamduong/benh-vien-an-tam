@@ -69,7 +69,6 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
                 NumberOfRoom = x.NumberOfRoom,
                 Description = x.Description,
                 DetailService = x.DetailService,
-                WorkingHour = x.WorkingHour,
                 Status = x.Status,
                 CreatedAt = x.CreatedAt,
                 UpdatedAt = x.UpdatedAt
@@ -277,7 +276,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
 
         return Ok(new
         {
-            message = "Assignments updated successfully",
+            message = "Thay đổi trạng thái thành công",
             data = new
             {
                 departmentUuids,
@@ -381,7 +380,6 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
                 Price = x.Price,
                 Description = x.Description,
                 DetailService = x.DetailService,
-                WorkingHour = x.WorkingHour,
                 Status = x.Status.ToString(),
                 IsInsured = x.IsInsured,
                 InsuranceCap = x.InsuranceCap,

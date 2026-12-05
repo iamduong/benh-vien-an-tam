@@ -23,6 +23,7 @@ public sealed class BranchAppointmentResponse
     public string? RoomName { get; init; }
     public string DoctorNote { get; init; } = string.Empty;
     public int TotalPrice { get; init; }
+    public int PaidAmount { get; init; }
     public bool IsPaid { get; init; }
     public bool IsWalkIn { get; init; }
     public DateTime CreatedAt { get; init; }

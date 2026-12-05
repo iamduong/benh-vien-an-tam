@@ -101,6 +101,7 @@ export function DoctorPrescriptionsScreen() {
 
     const [appliedFilters, setAppliedFilters] = useState<PrescriptionFilters>(defaultFilters);
     const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
     const [reloadTick, setReloadTick] = useState(0);
 
     // API States
@@ -121,7 +122,12 @@ export function DoctorPrescriptionsScreen() {
     const [isAddPromptOpen, setIsAddPromptOpen] = useState(false);
 
     const load = useCallback(
-        async (filters: PrescriptionFilters, currentPage: number, signal?: AbortSignal) => {
+        async (
+            filters: PrescriptionFilters,
+            currentPage: number,
+            currentPageSize: number,
+            signal?: AbortSignal,
+        ) => {
             setListLoading(true);
             setListError(null);
             try {
@@ -137,7 +143,7 @@ export function DoctorPrescriptionsScreen() {
                             toDate: filters.toDate,
                             status: filters.status !== "all" ? filters.status : undefined,
                             page: currentPage,
-                            pageSize: INTERNAL_PAGE_SIZE,
+                             pageSize: currentPageSize,
                         },
                         signal,
                     ),
@@ -165,9 +171,9 @@ export function DoctorPrescriptionsScreen() {
 
     useEffect(() => {
         const controller = new AbortController();
-        void Promise.resolve().then(() => load(appliedFilters, page, controller.signal));
+        void Promise.resolve().then(() => load(appliedFilters, page, pageSize, controller.signal));
         return () => controller.abort();
-    }, [appliedFilters, load, page, reloadTick]);
+    }, [appliedFilters, load, page, pageSize, reloadTick]);
 
     useEffect(() => {
         return () => {
@@ -266,7 +272,7 @@ export function DoctorPrescriptionsScreen() {
         router.push("/noi-bo/trang-tong/lich-kham");
     };
 
-    const totalPages = Math.max(1, Math.ceil(totalItems / INTERNAL_PAGE_SIZE));
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     const safePage = Math.min(page, totalPages);
 
     const rows = items.map((item) => {
@@ -489,9 +495,13 @@ export function DoctorPrescriptionsScreen() {
                         />
                         <PortalPagination
                             page={safePage}
-                            pageSize={INTERNAL_PAGE_SIZE}
+                            pageSize={pageSize}
                             totalItems={totalItems}
                             onPageChange={setPage}
+                            onPageSizeChange={(value) => {
+                                setPageSize(value);
+                                setPage(1);
+                            }}
                             alwaysVisible
                         />
                     </>

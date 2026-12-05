@@ -52,7 +52,6 @@ public sealed class MedicalServiceService(DBContext dbContext) : ControllerBase
                 Price = x.Price,
                 Description = x.Description,
                 DetailService = x.DetailService,
-                WorkingHour = x.WorkingHour,
                 Status = x.Status.ToString(),
                 IsInsured = x.IsInsured,
                 InsuranceCap = x.InsuranceCap,
@@ -94,7 +93,6 @@ public sealed class MedicalServiceService(DBContext dbContext) : ControllerBase
             Price = service.Price,
             Description = service.Description,
             DetailService = service.DetailService,
-            WorkingHour = service.WorkingHour,
             Status = service.Status.ToString(),
             IsInsured = service.IsInsured,
             InsuranceCap = service.InsuranceCap,
@@ -119,7 +117,6 @@ public sealed class MedicalServiceService(DBContext dbContext) : ControllerBase
             Price = request.Price,
             Description = request.Description,
             DetailService = request.DetailService,
-            WorkingHour = request.WorkingHour,
             Status = BaseStatus.Active,
             IsInsured = request.IsInsured,
             InsuranceCap = request.InsuranceCap,
@@ -140,7 +137,6 @@ public sealed class MedicalServiceService(DBContext dbContext) : ControllerBase
             Price = service.Price,
             Description = service.Description,
             DetailService = service.DetailService,
-            WorkingHour = service.WorkingHour,
             Status = service.Status.ToString(),
             IsInsured = service.IsInsured,
             InsuranceCap = service.InsuranceCap,
@@ -171,7 +167,6 @@ public sealed class MedicalServiceService(DBContext dbContext) : ControllerBase
         service.Price = request.Price.HasValue ? request.Price.Value : service.Price;
         service.Description = request.Description ?? service.Description;
         service.DetailService = request.DetailService ?? service.DetailService;
-        service.WorkingHour = request.WorkingHour ?? service.WorkingHour;
         service.IsInsured = request.IsInsured;
         service.InsuranceCap = request.InsuranceCap.HasValue ? request.InsuranceCap.Value : service.InsuranceCap;
         service.IsFeatured = request.IsFeatured;
@@ -188,7 +183,6 @@ public sealed class MedicalServiceService(DBContext dbContext) : ControllerBase
             Price = service.Price,
             Description = service.Description,
             DetailService = service.DetailService,
-            WorkingHour = service.WorkingHour,
             Status = service.Status.ToString(),
             IsInsured = service.IsInsured,
             InsuranceCap = service.InsuranceCap,

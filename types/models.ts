@@ -125,7 +125,6 @@ export type MedicalService = {
   price: number;
   description: string;
   detailService: string;
-  workingHour: string;
   status: BaseStatus;
   isInsured: boolean;
   insuranceCap: number;

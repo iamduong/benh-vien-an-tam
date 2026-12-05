@@ -190,12 +190,14 @@ export function PortalPagination({
   pageSize = INTERNAL_PAGE_SIZE,
   totalItems,
   onPageChange,
+  onPageSizeChange,
   alwaysVisible = false,
 }: {
   page: number;
   pageSize?: number;
   totalItems: number;
   onPageChange: (page: number) => void;
+  onPageSizeChange?: (pageSize: number) => void;
   alwaysVisible?: boolean;
 }) {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -208,9 +210,26 @@ export function PortalPagination({
 
   return (
     <nav aria-label="Phân trang" className="flex flex-col gap-3 border-t bg-[#fbfdfe] px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-muted-foreground">
-        Hiển thị <strong className="text-foreground">{firstItem}–{lastItem}</strong> trên tổng số <strong className="text-foreground">{totalItems}</strong> kết quả
-      </p>
+      <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+        <p>
+          Hiển thị <strong className="text-foreground">{firstItem}–{lastItem}</strong> trên tổng số <strong className="text-foreground">{totalItems}</strong> kết quả
+        </p>
+        {onPageSizeChange ? (
+          <label className="flex items-center gap-2">
+            <span className="whitespace-nowrap">Mỗi trang</span>
+            <select
+              aria-label="Số lượng mỗi trang"
+              value={pageSize}
+              onChange={(event) => onPageSizeChange(Number(event.target.value))}
+              className="h-8 rounded-md border bg-white px-2 text-sm text-foreground"
+            >
+              {[10, 20, 30, 40, 50].map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
       <div className="flex items-center gap-2">
         <Button type="button" size="sm" variant="outline" disabled={safePage <= 1} onClick={() => onPageChange(safePage - 1)}>
           <ChevronLeft />

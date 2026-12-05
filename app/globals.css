@@ -128,11 +128,32 @@
     @apply scroll-smooth font-sans;
   }
   a,
-  button,
-  input,
-  select,
-  textarea {
+  button:not(:disabled),
+  input:not(:disabled):not([readonly]),
+  select:not(:disabled),
+  textarea:not(:disabled):not([readonly]) {
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  :is(button, input, select, textarea):disabled,
+  :is(input, textarea)[readonly] {
+    pointer-events: none;
+    cursor: not-allowed;
+  }
+
+  :is(button, input, select, textarea):disabled:focus-visible,
+  :is(input, textarea)[readonly]:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+
+  :is(input, select, textarea):disabled:focus-visible,
+  :is(input, textarea)[readonly]:focus-visible {
+    border-color: var(--input) !important;
+  }
+
+  button:disabled:focus-visible {
+    border-color: transparent !important;
   }
 }
 

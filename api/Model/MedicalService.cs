@@ -13,7 +13,6 @@ public class MedicalService
     public int Price { get; set; }
     public string Description { get; set; } = string.Empty;
     public string DetailService { get; set; } = string.Empty;
-    public string WorkingHour { get; set; } = string.Empty;
     public BaseStatus Status { get; set; } = BaseStatus.Active;
     public bool IsInsured { get; set; }
     public int InsuranceCap { get; set; }

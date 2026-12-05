@@ -5,6 +5,7 @@ import { BaseStatus, type Gender, type Guid } from "@/types/models";
 export type HospitalStaffMember = {
   accountUuid: Guid;
   doctorUuid: Guid | null;
+  avatar: string | null;
   DisplayName: string;
   hasStaffNameProfile: boolean;
   email: string | null;
@@ -16,6 +17,12 @@ export type HospitalStaffMember = {
   departmentUuid: Guid | null;
   DepartmentName: string | null;
   specialty: string | null;
+  slug: string | null;
+  introduction: string | null;
+  expertise: string | null;
+  workplace: string | null;
+  isFeatured: boolean;
+  medicalCode: string | null;
   status: BaseStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -40,6 +47,13 @@ export type HospitalStaffDetails = {
   email?: string;
   gender?: Gender;
   birthdate?: string;
+  avatar?: string;
+  slug?: string;
+  introduction?: string;
+  expertise?: string;
+  workplace?: string;
+  medicalCode?: string;
+  isFeatured?: boolean;
 };
 
 export type CreateHospitalStaffRequest = HospitalStaffDetails & { password: string };
@@ -59,6 +73,7 @@ export type HospitalStaffStatusResult = {
 type StaffApiDto = {
   accountUuid: Guid;
   doctorUuid: Guid | null;
+  avatar: string | null;
   displayName: string;
   hasStaffNameProfile: boolean;
   email: string | null;
@@ -70,6 +85,12 @@ type StaffApiDto = {
   departmentUuid: Guid | null;
   departmentName: string | null;
   specialty: string | null;
+  slug: string | null;
+  introduction: string | null;
+  expertise: string | null;
+  workplace: string | null;
+  isFeatured: boolean;
+  medicalCode: string | null;
   status: BaseStatus;
   createdAt: string;
   updatedAt: string;
@@ -194,6 +215,7 @@ function toStaffMember(staff: StaffApiDto): HospitalStaffMember {
   return {
     accountUuid: staff.accountUuid,
     doctorUuid: staff.doctorUuid,
+    avatar: staff.avatar,
     DisplayName: staff.displayName,
     hasStaffNameProfile: staff.hasStaffNameProfile === true,
     email: staff.email,
@@ -205,6 +227,12 @@ function toStaffMember(staff: StaffApiDto): HospitalStaffMember {
     departmentUuid: staff.departmentUuid,
     DepartmentName: staff.departmentName,
     specialty: staff.specialty,
+    slug: staff.slug,
+    introduction: staff.introduction,
+    expertise: staff.expertise,
+    workplace: staff.workplace,
+    isFeatured: staff.isFeatured === true,
+    medicalCode: staff.medicalCode,
     status: staff.status,
     createdAt: new Date(staff.createdAt),
     updatedAt: new Date(staff.updatedAt),

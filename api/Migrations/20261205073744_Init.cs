@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace api.Migrations
 {
     /// <inheritdoc />
-    public partial class AddInitialSeedData : Migration
+    public partial class Init : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -565,6 +565,8 @@ namespace api.Migrations
                 {
                     Uuid = table.Column<Guid>(type: "uuid", nullable: false),
                     PatientName = table.Column<string>(type: "text", nullable: false),
+                    PatientPhone = table.Column<string>(type: "text", nullable: false),
+                    PatientBirthdate = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     Gender = table.Column<int>(type: "integer", nullable: false),
                     MedicalCode = table.Column<string>(type: "text", nullable: false),
                     Note = table.Column<string>(type: "text", nullable: false),

@@ -9,25 +9,21 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { useToast } from "@/components/toast/toast-context";
 import {
   normalizePhone,
   validateRegistration,
   type AuthFieldErrors,
 } from "@/lib/auth/validation";
 import { genderOptions } from "@/lib/auth/options";
+import { getVietnamToday } from "@/lib/booking/working-hours";
 import { AuthServiceError } from "@/lib/services/auth/AuthService";
 import type { RegisterPatientRequest } from "@/types/auth";
 import { Gender } from "@/types/models";
 
 export function RegisterForm({ returnUrl }: { returnUrl: string }) {
   const { register } = useAuth();
+  const toast = useToast();
   const router = useRouter();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -69,8 +65,11 @@ export function RegisterForm({ returnUrl }: { returnUrl: string }) {
       if (error instanceof AuthServiceError) {
         setServerError(error.message);
         setErrors(error.fieldErrors);
+        toast.error("Đăng ký thất bại", error.message);
       } else {
-        setServerError("Đã xảy ra lỗi. Vui lòng thử lại.");
+        const message = "Đã xảy ra lỗi. Vui lòng thử lại.";
+        setServerError(message);
+        toast.error("Đăng ký thất bại", message);
       }
     } finally {
       setIsSubmitting(false);
@@ -97,6 +96,7 @@ export function RegisterForm({ returnUrl }: { returnUrl: string }) {
             id="name"
             name="name"
             autoComplete="name"
+            placeholder="Nhập họ và tên"
             value={name}
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? "name-error" : undefined}
@@ -111,28 +111,25 @@ export function RegisterForm({ returnUrl }: { returnUrl: string }) {
 
         <div className="space-y-2">
           <Label htmlFor="gender">Giới tính</Label>
-          <Select
-            items={genderOptions}
-            value={gender || null}
-            onValueChange={(value) => setGender(value as Gender)}
+          <select
+            id="gender"
+            name="gender"
+            value={gender}
+            onChange={(event) => setGender(event.target.value as Gender | "")}
             disabled={isSubmitting}
+            aria-invalid={Boolean(errors.gender)}
+            aria-describedby={errors.gender ? "gender-error" : undefined}
+            className="h-10 w-full rounded-md border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <SelectTrigger
-              id="gender"
-              className="h-10 w-full"
-              aria-invalid={Boolean(errors.gender)}
-              aria-describedby={errors.gender ? "gender-error" : undefined}
-            >
-              <SelectValue placeholder="Chọn giới tính" />
-            </SelectTrigger>
-            <SelectContent>
-              {genderOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            <option value="" disabled>
+              Chọn giới tính
+            </option>
+            {genderOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
           {errors.gender ? (
             <p id="gender-error" className="text-sm text-destructive">{errors.gender}</p>
           ) : null}
@@ -145,6 +142,8 @@ export function RegisterForm({ returnUrl }: { returnUrl: string }) {
             name="birthdate"
             type="date"
             autoComplete="bday"
+            max={getVietnamToday()}
+            placeholder="Chọn ngày sinh"
             value={birthdate}
             aria-invalid={Boolean(errors.birthdate)}
             aria-describedby={errors.birthdate ? "birthdate-error" : undefined}
@@ -164,6 +163,7 @@ export function RegisterForm({ returnUrl }: { returnUrl: string }) {
             name="email"
             type="email"
             autoComplete="email"
+            placeholder="Nhập địa chỉ email"
             value={email}
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? "email-error" : undefined}
@@ -205,6 +205,7 @@ export function RegisterForm({ returnUrl }: { returnUrl: string }) {
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
+              placeholder="Nhập mật khẩu"
               value={password}
               aria-invalid={Boolean(errors.password)}
               aria-describedby={errors.password ? "register-password-error" : undefined}
@@ -238,6 +239,7 @@ export function RegisterForm({ returnUrl }: { returnUrl: string }) {
             name="confirmPassword"
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
+            placeholder="Nhập lại mật khẩu"
             value={confirmPassword}
             aria-invalid={Boolean(errors.confirmPassword)}
             aria-describedby={errors.confirmPassword ? "confirm-password-error" : undefined}
