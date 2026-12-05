@@ -91,7 +91,6 @@ public class PublicService(DBContext context)
                 Price = x.Price,
                 Description = x.Description,
                 DetailService = x.DetailService,
-                WorkingHour = x.WorkingHour,
                 IsInsured = x.IsInsured,
                 InsuranceCap = x.InsuranceCap
             })
@@ -270,7 +269,6 @@ public class PublicService(DBContext context)
                 Price = x.Price,
                 Description = x.Description,
                 DetailService = x.DetailService,
-                WorkingHour = x.WorkingHour,
                 IsInsured = x.IsInsured,
                 InsuranceCap = x.InsuranceCap
             })
@@ -346,7 +344,6 @@ public class PublicService(DBContext context)
                 Price = medicalService.Price,
                 Description = medicalService.Description,
                 DetailService = medicalService.DetailService,
-                WorkingHour = medicalService.WorkingHour,
                 IsInsured = medicalService.IsInsured,
                 InsuranceCap = medicalService.InsuranceCap
             }).ToArrayAsync();
@@ -577,7 +574,6 @@ public class PublicService(DBContext context)
                 Price = x.Price,
                 Description = x.Description,
                 DetailService = x.DetailService,
-                WorkingHour = x.WorkingHour,
                 IsInsured = x.IsInsured,
                 InsuranceCap = x.InsuranceCap
             })

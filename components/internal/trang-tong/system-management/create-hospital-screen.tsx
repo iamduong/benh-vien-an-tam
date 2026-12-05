@@ -263,17 +263,9 @@ function MarkdownEditor({
   return (
     <div className="space-y-2 sm:col-span-2">
       <Label>{label} (Markdown)</Label>
-      <div className="flex gap-1 border-b pb-2">
-        <Button type="button" size="sm" variant={preview ? "ghost" : "secondary"} onClick={() => setPreview(false)}>
-          Soạn thảo
-        </Button>
-        <Button type="button" size="sm" variant={preview ? "secondary" : "ghost"} onClick={() => setPreview(true)}>
-          Xem trước
-        </Button>
-      </div>
       {preview ? (
         <div className="min-h-40 rounded-md border bg-slate-50 p-4 text-sm">
-          {value ? <SafeMarkdown content={value} /> : <p className="text-muted-foreground">Chưa có nội dung để xem trước.</p>}
+          {value ? <SafeMarkdown compact content={value} /> : <p className="text-muted-foreground">Chưa có nội dung để xem trước.</p>}
         </div>
       ) : (
         <Textarea
@@ -283,6 +275,15 @@ function MarkdownEditor({
           placeholder="Hỗ trợ **in đậm**, danh sách và đoạn văn Markdown"
         />
       )}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="border-primary/40 text-primary hover:bg-primary/5 hover:text-primary"
+        onClick={() => setPreview((current) => !current)}
+      >
+        {preview ? "Soạn thảo" : "Xem trước"}
+      </Button>
     </div>
   );
 }

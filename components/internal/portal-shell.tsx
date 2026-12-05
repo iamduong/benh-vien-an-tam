@@ -29,9 +29,10 @@ import {
   WalletCards,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 
+import { useAuth } from "@/components/auth/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Sheet,
@@ -88,6 +89,9 @@ export type PortalNavigationGroup = {
 
 export function PortalShell({ portal, children, navigationGroups }: PortalShellProps) {
   const [groups, setGroups] = useState<PortalNavigationGroup[]>(navigationGroups);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const { logout } = useAuth();
+  const router = useRouter();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -103,6 +107,17 @@ export function PortalShell({ portal, children, navigationGroups }: PortalShellP
 
     return () => controller.abort();
   }, []);
+
+  async function handleLogout() {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      router.push("/noi-bo/dang-nhap");
+      router.refresh();
+      setIsLoggingOut(false);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[#f3f7f9] text-[#173b57] lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -132,13 +147,15 @@ export function PortalShell({ portal, children, navigationGroups }: PortalShellP
             <span className="flex size-9 items-center justify-center rounded-full bg-[#e1f3fa] text-sm font-bold text-primary">
               MA
             </span>
-            <Link
-              href="/noi-bo/dang-nhap"
+            <button
+              type="button"
               aria-label="Đăng xuất"
               className={buttonVariants({ variant: "ghost", size: "icon-lg" })}
+              onClick={handleLogout}
+              disabled={isLoggingOut}
             >
               <LogOut aria-hidden="true" />
-            </Link>
+            </button>
           </div>
         </header>
         <main id="noi-dung-noi-bo" className="p-4 sm:p-6 lg:p-8">

@@ -4,7 +4,6 @@ import {
   ArrowRight,
   CalendarClock,
   CalendarPlus,
-  Clock3,
   ClipboardList,
   Search,
   Sparkles,
@@ -449,10 +448,6 @@ function ServiceDirectoryCard({ service }: { service: MedicalService }) {
         </Link>
         <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
           {markdownToPlainText(service.description) || "Thông tin đang được cập nhật."}
-        </p>
-        <p className="mt-4 flex items-start gap-2 text-sm text-muted-foreground">
-          <Clock3 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-          {service.workingHour}
         </p>
         <div className="mt-auto flex items-center justify-between gap-3 pt-5">
           <span className="text-sm text-muted-foreground">Chi phí dự kiến</span>

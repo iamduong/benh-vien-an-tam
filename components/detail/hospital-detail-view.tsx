@@ -154,7 +154,7 @@ export function HospitalDetailView({ detail }: { detail: HospitalDetail }) {
               items={medicalServices.map((service) => ({
                 href: `/dich-vu/${service.slug}`,
                 title: service.name,
-                description: `${formatPrice(service.price)} · ${displayText(service.workingHour)}`,
+                description: formatPrice(service.price),
               }))}
               emptyMessage="Dịch vụ tại cơ sở đang được cập nhật."
             />

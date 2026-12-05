@@ -32,6 +32,22 @@ const bookingPaths = [
     border: "border-t-[#10a8e5]",
     tone: "bg-[#effaff] text-[#087fb8]",
   },
+  {
+    title: "Đăng ký theo bác sĩ",
+    description: "Tìm bác sĩ theo chuyên khoa và chọn lịch khám phù hợp.",
+    href: "/dat-lich/bac-si",
+    icon: UserRoundSearch,
+    border: "border-t-[#16a085]",
+    tone: "bg-[#edfdf8] text-[#13866f]",
+  },
+  {
+    title: "Đăng ký theo dịch vụ",
+    description: "Chọn dịch vụ cần thực hiện và cơ sở cung cấp phù hợp.",
+    href: "/dat-lich/dich-vu",
+    icon: ClipboardPlus,
+    border: "border-t-[#f5a623]",
+    tone: "bg-[#fff8e9] text-[#b87905]",
+  },
 ];
 
 const assurances = [
@@ -183,7 +199,7 @@ export default function Home() {
           <div className="max-w-2xl">
             <p className="text-sm font-semibold text-primary">Đặt lịch theo nhu cầu</p>
             <h2 id="booking-paths-title" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-              Đăng ký khám tại bệnh viện
+              Đăng ký khám theo cách bạn muốn
             </h2>
           </div>
           <Link
@@ -195,7 +211,7 @@ export default function Home() {
           </Link>
         </div>
 
-        <div className="mt-7 grid max-w-2xl gap-4">
+        <div className="mt-7 grid gap-4 md:grid-cols-3">
           {bookingPaths.map(({ title, description, href, icon: Icon, border, tone }, index) => (
             <Link
               key={href}

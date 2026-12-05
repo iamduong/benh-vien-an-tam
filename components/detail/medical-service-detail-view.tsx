@@ -2,7 +2,6 @@ import {
   Building2,
   CalendarPlus,
   ChevronRight,
-  Clock3,
   ClipboardCheck,
   MapPin,
   WalletCards,
@@ -81,11 +80,6 @@ export function MedicalServiceDetailView({
                 value={formatPrice(service.price)}
               />
               <SummaryFact
-                icon={Clock3}
-                label="Khung giờ phục vụ"
-                value={displayText(service.workingHour)}
-              />
-              <SummaryFact
                 icon={Building2}
                 label="Cơ sở cung cấp"
                 value={hospitals.length ? `${hospitals.length} cơ sở` : "Đang cập nhật"}
@@ -157,7 +151,7 @@ export function MedicalServiceDetailView({
               items={hospitals.map((hospital) => ({
                 href: `/co-so-y-te/${hospital.slug}`,
                 title: hospital.name,
-                description: `${displayText(hospital.address)} · ${displayText(hospital.workingHour)}`,
+                description: displayText(hospital.address),
               }))}
               emptyMessage="Cơ sở cung cấp đang được cập nhật."
             />

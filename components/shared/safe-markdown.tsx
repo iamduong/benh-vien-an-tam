@@ -4,9 +4,11 @@ import type { ReactNode } from "react";
 export function SafeMarkdown({
   content,
   showImages = true,
+  compact = false,
 }: {
   content: string;
   showImages?: boolean;
+  compact?: boolean;
 }) {
   const visibleContent = showImages
     ? content
@@ -38,6 +40,20 @@ export function SafeMarkdown({
             </ol>
           );
         }
+        if (block.type === "heading") {
+          const Heading = block.level === 1 ? "h1" : block.level === 2 ? "h2" : "h3";
+          const headingClass =
+            block.level === 1
+              ? `${compact ? "text-lg" : "text-2xl"} font-bold text-[#173b57]`
+              : block.level === 2
+                ? `${compact ? "text-base" : "text-xl"} font-bold text-[#173b57]`
+                : `${compact ? "text-sm" : "text-lg"} font-semibold text-[#173b57]`;
+          return (
+            <Heading key={index} className={headingClass}>
+              {renderInline(block.lines[0], showImages)}
+            </Heading>
+          );
+        }
         return (
           <p key={index}>
             {block.lines.map((line, lineIndex) => (
@@ -54,8 +70,9 @@ export function SafeMarkdown({
 }
 
 type MarkdownBlock = {
-  type: "paragraph" | "unordered-list" | "ordered-list";
+  type: "paragraph" | "unordered-list" | "ordered-list" | "heading";
   lines: string[];
+  level?: 1 | 2 | 3;
 };
 
 function parseBlocks(content: string) {
@@ -65,6 +82,17 @@ function parseBlocks(content: string) {
 
   while (index < lines.length) {
     if (!lines[index].trim()) {
+      index += 1;
+      continue;
+    }
+
+    const heading = lines[index].match(/^\s*(#{1,3})\s+(.+?)\s*#*\s*$/);
+    if (heading) {
+      blocks.push({
+        type: "heading",
+        lines: [heading[2]],
+        level: heading[1].length as 1 | 2 | 3,
+      });
       index += 1;
       continue;
     }

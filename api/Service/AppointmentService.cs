@@ -487,9 +487,9 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
                 appointmentService.Uuid,
                 medicalService.Name,
                 medicalService.Slug,
-                appointmentService.Description,
-                appointmentService.Price,
-                appointmentService.Status
+                 appointmentService.Description,
+                 appointmentService.Price,
+                 appointmentService.Status
             }).ToListAsync(cancellationToken);
         var prescriptionUuid = await dbContext.Prescriptions.AsNoTracking()
             .Where(item => item.AppointmentUuid == appointment.Uuid && item.DeletedAt == null)

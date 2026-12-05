@@ -100,6 +100,11 @@ export function getVietnamDateTimeParts(value: Date) {
   };
 }
 
+export function isPastAppointmentTime(date: string, time: string) {
+  const now = getVietnamDateTimeParts(new Date());
+  return date === now.date && time <= now.time;
+}
+
 export function formatWorkingTime(hours: ParsedWorkingHours) {
   return `${formatMinutes(hours.StartMinutes)} - ${formatMinutes(hours.EndMinutes)}`;
 }

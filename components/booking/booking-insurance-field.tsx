@@ -65,7 +65,7 @@ export function BookingInsuranceField({
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>Mã bảo hiểm y tế</Label>
+      <Label htmlFor={id}>Mã bảo hiểm y tế (không bắt buộc)</Label>
       <div className="flex gap-2">
         <Input
           id={id}

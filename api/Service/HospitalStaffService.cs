@@ -104,6 +104,7 @@ public sealed class HospitalStaffService(
             {
                 AccountUuid = account.Uuid,
                 DoctorUuid = doctor?.Uuid,
+                Avatar = doctor?.Avatar ?? staffProfile?.Avatar,
                 DisplayName = doctor?.Name ?? StaffDisplayName(staffProfile?.Name, account.Phone),
                 HasStaffNameProfile = staffProfile is not null,
                 Email = staffProfile?.Email,
@@ -118,6 +119,12 @@ public sealed class HospitalStaffService(
                         ? department.Name
                         : null,
                 Specialty = doctor?.Specialty,
+                Slug = doctor?.Slug,
+                Introduction = doctor?.Introduction,
+                Expertise = doctor?.Expertise,
+                Workplace = doctor?.Workplace,
+                IsFeatured = doctor?.IsFeatured ?? false,
+                MedicalCode = staffProfile?.MedicalCode,
                 Status = account.Status,
                 CreatedAt = account.CreatedAt,
                 UpdatedAt = account.UpdatedAt
@@ -211,14 +218,15 @@ public sealed class HospitalStaffService(
             {
                 Uuid = Guid.NewGuid(),
                 AccountUuid = account.Uuid,
-                Avatar = "/images/doctor-placeholder.svg",
-                Slug = $"{ToSlug(name!)}-{account.Uuid.ToString("N")[..8]}",
+                Avatar = string.IsNullOrWhiteSpace(request.Avatar) ? "/images/doctor-placeholder.svg" : request.Avatar.Trim(),
+                Slug = string.IsNullOrWhiteSpace(request.Slug) ? $"{ToSlug(name!)}-{account.Uuid.ToString("N")[..8]}" : request.Slug.Trim(),
                 Name = name!,
                 Specialty = request.Specialty!.Trim(),
                 DepartmentDisplay = department!.Name,
-                Introduction = "Hồ sơ bác sĩ mới.",
-                Expertise = request.Specialty.Trim(),
-                Workplace = hospital.Name,
+                Introduction = string.IsNullOrWhiteSpace(request.Introduction) ? "Hồ sơ bác sĩ mới." : request.Introduction.Trim(),
+                Expertise = string.IsNullOrWhiteSpace(request.Expertise) ? request.Specialty.Trim() : request.Expertise.Trim(),
+                Workplace = string.IsNullOrWhiteSpace(request.Workplace) ? hospital.Name : request.Workplace.Trim(),
+                IsFeatured = request.IsFeatured ?? false,
                 HospitalUuid = hospitalUuid,
                 CreatedAt = now,
                 UpdatedAt = now
@@ -228,7 +236,13 @@ public sealed class HospitalStaffService(
         {
             var error = await ValidateStaffProfile(request, null, cancellationToken);
             if (error is not null) return error;
-            staffProfile = new PatientProfile { Uuid = Guid.NewGuid(), AccountUuid = account.Uuid };
+            staffProfile = new PatientProfile
+            {
+                Uuid = Guid.NewGuid(),
+                AccountUuid = account.Uuid,
+                Avatar = request.Avatar?.Trim() ?? string.Empty,
+                MedicalCode = request.MedicalCode?.Trim() ?? string.Empty
+            };
             ApplyBasicProfile(account, staffProfile, request);
             dbContext.PatientProfiles.Add(staffProfile);
         }
@@ -296,13 +310,20 @@ public sealed class HospitalStaffService(
                 doctor = new DoctorProfile
                 {
                     Uuid = Guid.NewGuid(), AccountUuid = accountUuid, CreatedAt = now,
-                    Avatar = "/images/doctor-placeholder.svg", Slug = $"{ToSlug(name!)}-{accountUuid:N}",
+                    Avatar = string.IsNullOrWhiteSpace(request.Avatar) ? "/images/doctor-placeholder.svg" : request.Avatar.Trim(),
+                    Slug = string.IsNullOrWhiteSpace(request.Slug) ? $"{ToSlug(name!)}-{accountUuid:N}" : request.Slug.Trim(),
                     Introduction = "Hồ sơ bác sĩ mới.", Expertise = specialty
                 };
                 dbContext.DoctorProfiles.Add(doctor);
             }
             doctor.Specialty = specialty;
             doctor.DepartmentDisplay = department.Name;
+            doctor.Avatar = string.IsNullOrWhiteSpace(request.Avatar) ? doctor.Avatar : request.Avatar.Trim();
+            doctor.Slug = string.IsNullOrWhiteSpace(request.Slug) ? doctor.Slug : request.Slug.Trim();
+            doctor.Introduction = string.IsNullOrWhiteSpace(request.Introduction) ? doctor.Introduction : request.Introduction.Trim();
+            doctor.Expertise = string.IsNullOrWhiteSpace(request.Expertise) ? doctor.Expertise : request.Expertise.Trim();
+            doctor.Workplace = string.IsNullOrWhiteSpace(request.Workplace) ? doctor.Workplace : request.Workplace.Trim();
+            doctor.IsFeatured = request.IsFeatured ?? doctor.IsFeatured;
             doctor.HospitalUuid = hospitalUuid;
             doctor.DeletedAt = null;
             doctor.Workplace = await dbContext.Hospitals.Where(item => item.Uuid == hospitalUuid)
@@ -339,6 +360,12 @@ public sealed class HospitalStaffService(
         if (doctorRole && doctor is not null)
         {
             doctor.Name = name!;
+            doctor.Avatar = string.IsNullOrWhiteSpace(request.Avatar) ? doctor.Avatar : request.Avatar.Trim();
+            doctor.Slug = string.IsNullOrWhiteSpace(request.Slug) ? doctor.Slug : request.Slug.Trim();
+            doctor.Introduction = string.IsNullOrWhiteSpace(request.Introduction) ? doctor.Introduction : request.Introduction.Trim();
+            doctor.Expertise = string.IsNullOrWhiteSpace(request.Expertise) ? doctor.Expertise : request.Expertise.Trim();
+            doctor.Workplace = string.IsNullOrWhiteSpace(request.Workplace) ? doctor.Workplace : request.Workplace.Trim();
+            doctor.IsFeatured = request.IsFeatured ?? doctor.IsFeatured;
             doctor.UpdatedAt = now;
         }
         else
@@ -554,6 +581,7 @@ public sealed class HospitalStaffService(
         {
             AccountUuid = account.Uuid,
             DoctorUuid = doctor?.Uuid,
+            Avatar = doctor?.Avatar ?? staffProfile?.Avatar,
             DisplayName = doctor?.Name ?? StaffDisplayName(staffProfile?.Name, account.Phone),
             HasStaffNameProfile = staffProfile is not null,
             Email = staffProfile?.Email,
@@ -565,6 +593,12 @@ public sealed class HospitalStaffService(
             DepartmentUuid = department?.Uuid,
             DepartmentName = department?.Name,
             Specialty = doctor?.Specialty,
+            Slug = doctor?.Slug,
+            Introduction = doctor?.Introduction,
+            Expertise = doctor?.Expertise,
+            Workplace = doctor?.Workplace,
+            IsFeatured = doctor?.IsFeatured ?? false,
+            MedicalCode = staffProfile?.MedicalCode,
             Status = account.Status,
             CreatedAt = account.CreatedAt,
             UpdatedAt = account.UpdatedAt
@@ -600,10 +634,12 @@ public sealed class HospitalStaffService(
     private static void ApplyBasicProfile(Account account, PatientProfile profile, UpdateHospitalStaffRequest request)
     {
         account.Email = request.Email!.Trim().ToLowerInvariant();
+        profile.Avatar = request.Avatar?.Trim() ?? profile.Avatar;
         profile.Email = account.Email;
         profile.Name = request.Name!.Trim();
         profile.Gender = request.Gender!.Value;
         profile.Birthdate = request.Birthdate!.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        profile.MedicalCode = request.MedicalCode?.Trim() ?? profile.MedicalCode;
     }
 
     private async Task<IActionResult?> SaveStaff(CancellationToken cancellationToken)

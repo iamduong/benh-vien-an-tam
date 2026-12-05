@@ -30,6 +30,8 @@ type HomeData = {
   medicalServices: MedicalService[];
 };
 
+const FEATURED_ITEM_LIMIT = 6;
+
 export function HomeFeaturedSections() {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<AsyncState<HomeData>>({
@@ -104,7 +106,7 @@ export function HomeFeaturedSections() {
       >
         {departments.length ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {departments.slice(0, 8).map((department) => (
+            {departments.slice(0, FEATURED_ITEM_LIMIT).map((department) => (
               <DepartmentCard key={department.uuid} department={department} />
             ))}
           </div>
@@ -122,7 +124,7 @@ export function HomeFeaturedSections() {
       >
         {hospitals.length ? (
           <div className="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {hospitals.map((hospital) => (
+            {hospitals.slice(0, FEATURED_ITEM_LIMIT).map((hospital) => (
               <HospitalCard key={hospital.uuid} hospital={hospital} showBookingAction />
             ))}
           </div>
@@ -139,7 +141,7 @@ export function HomeFeaturedSections() {
       >
         {doctors.length ? (
           <div className="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {doctors.map((doctor) => (
+            {doctors.slice(0, FEATURED_ITEM_LIMIT).map((doctor) => (
               <DoctorCard key={doctor.uuid} doctor={doctor} showBookingAction />
             ))}
           </div>
@@ -157,7 +159,7 @@ export function HomeFeaturedSections() {
       >
         {medicalServices.length ? (
           <div className="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {medicalServices.map((service) => (
+            {medicalServices.slice(0, FEATURED_ITEM_LIMIT).map((service) => (
               <MedicalServiceCard key={service.uuid} service={service} showBookingAction />
             ))}
           </div>

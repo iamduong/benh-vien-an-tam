@@ -70,6 +70,7 @@ export function StockMovementScreen({ kind, reviewOnly = false }: { kind: "impor
   const toDateInputRef = useRef<HTMLInputElement>(null);
   const [appliedFilters, setAppliedFilters] = useState<MovementFilters>(initialFilters);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
 
   const load = useCallback(async (signal?: AbortSignal) => { const [ticketResponse, optionResponse, inventoryResponse] = await Promise.all([isImport ? warehouseService.getImports(signal) : warehouseService.getExports(signal), warehouseService.getOptions(signal), warehouseService.getInventory(signal)]); setTickets(ticketResponse.data); setOptions(optionResponse.data); setInventory(inventoryResponse.data); }, [isImport]);
   useEffect(() => { const controller = new AbortController(); void Promise.resolve().then(() => load(controller.signal)); return () => controller.abort(); }, [load]);
@@ -99,9 +100,9 @@ export function StockMovementScreen({ kind, reviewOnly = false }: { kind: "impor
       })
       .sort((left, right) => compareTickets(left, right, appliedFilters.sort));
   }, [appliedFilters, tickets]);
-  const totalPages = Math.max(1, Math.ceil(filteredTickets.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredTickets.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paginatedTickets = filteredTickets.slice((safePage - 1) * INTERNAL_PAGE_SIZE, safePage * INTERNAL_PAGE_SIZE);
+  const paginatedTickets = filteredTickets.slice((safePage - 1) * pageSize, safePage * pageSize);
   const pendingCount = tickets.filter((ticket) => ticket.status === "Pending").length;
   const canceledCount = tickets.filter((ticket) => ticket.status === "Cancelled").length;
 
@@ -333,7 +334,7 @@ export function StockMovementScreen({ kind, reviewOnly = false }: { kind: "impor
         </div>
       </form>
       {rows.length ? <PortalTable caption="Phiếu kho" columns={["Mã phiếu", isImport ? "Nhà cung cấp" : "Xuất từ", "Mặt hàng", "Tổng giá trị", "Trạng thái", "Thao tác"]} rows={rows} /> : <Empty />}
-      <PortalPagination page={safePage} totalItems={filteredTickets.length} onPageChange={setPage} alwaysVisible />
+      <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredTickets.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} alwaysVisible />
     </PortalSection>
   </div>;
 }

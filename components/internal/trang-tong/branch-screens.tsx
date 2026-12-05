@@ -1,12 +1,20 @@
 "use client";
 
+import { Switch } from "@base-ui/react/switch";
 import {
+  Activity,
+  CheckCircle2,
+  DoorOpen,
   Eye,
+  KeyRound,
   Pencil,
   Plus,
+  Stethoscope,
+  Upload,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
+import { useRouter } from "next/navigation";
 
 import { ErrorState, LoadingState } from "@/components/shared/data-state";
 import { SafeMarkdown } from "@/components/shared/safe-markdown";
@@ -16,6 +24,8 @@ import {
   DetailGrid,
   DetailItem,
   INTERNAL_PAGE_SIZE,
+  MetricCard,
+  MetricGrid,
   PortalPageHeader,
   PortalPagination,
   PortalSection,
@@ -26,6 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/toast/toast-context";
 import {
   Dialog,
   DialogContent,
@@ -64,6 +75,17 @@ import {
   type MedicalService,
   type Room,
 } from "@/types/models";
+
+const dateFormatter = new Intl.DateTimeFormat("vi-VN");
+const moneyFormatter = new Intl.NumberFormat("vi-VN", {
+  style: "currency",
+  currency: "VND",
+});
+
+function formatSafeDate(value: Date | string | null | undefined) {
+  const date = value instanceof Date ? value : value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? dateFormatter.format(date) : "—";
+}
 
 export function BranchScreens({ slug }: { slug: string }) {
   switch (slug) {
@@ -358,16 +380,25 @@ function HospitalProfileScreen() {
           </div>
         </PortalSection>
         <PortalSection title="Trạng thái xuất bản">
-          <div className="space-y-2 p-5">
-            <div className="relative h-40 overflow-hidden rounded-md">
-              <DetailImage key={imagePreview || hospital.image} src={imagePreview || hospital.image} alt={`Ảnh ${hospital.name}`} fallbackSrc="/images/hospital-campus-placeholder.svg" unoptimized={Boolean(imagePreview)} />
+          <div className="space-y-4 p-5">
+            <div className="relative mx-auto flex aspect-square w-full max-w-64 items-center justify-center overflow-hidden rounded-xl border bg-slate-100">
+              <DetailImage
+                key={imagePreview || hospital.image}
+                src={imagePreview || hospital.image}
+                alt={`Ảnh ${hospital.name}`}
+                fallbackSrc="/images/hospital-campus-placeholder.svg"
+                unoptimized={Boolean(imagePreview)}
+              />
             </div>
-            <Label htmlFor="branch-image">Ảnh chi nhánh</Label>
-            <Input key={hospital.updatedAt.toISOString()} id="branch-image" type="file" accept="image/*" disabled={isSaving} onChange={(event) => {
+            <label htmlFor="branch-image" className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border bg-white px-4 text-sm font-medium transition-colors hover:bg-slate-50">
+              <Upload className="size-4" />Chọn ảnh chi nhánh
+            </label>
+            <Input key={hospital.updatedAt.toISOString()} id="branch-image" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={isSaving} onChange={(event) => {
               const file = event.currentTarget.files?.[0] ?? null;
               setImageFile(file);
               setImagePreview(file ? URL.createObjectURL(file) : "");
             }} />
+            {imageFile ? <p className="truncate text-center text-xs text-emerald-700">{imageFile.name}</p> : <p className="text-center text-xs text-muted-foreground">JPG, PNG hoặc WebP</p>}
           </div>
           <DetailGrid>
             <DetailItem label="Trạng thái" value={<StatusPill tone={isActive ? "green" : "amber"}>{isActive ? "Hoạt động" : "Tạm ngưng"}</StatusPill>} />
@@ -381,8 +412,13 @@ function HospitalProfileScreen() {
 }
 
 function AssignmentsScreen() {
+  const { success, error: showError } = useToast();
   const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+  const [detailItem, setDetailItem] = useState<{
+    kind: "department" | "service";
+    item: AssignmentItem;
+  } | null>(null);
   const [state, setState] = useState<
     | { status: "loading" }
     | { status: "error"; message: string }
@@ -393,8 +429,6 @@ function AssignmentsScreen() {
         services: MedicalService[];
         assigned: HospitalAssignmentSelection;
         selected: HospitalAssignmentSelection;
-        savedMessage?: string;
-        saveError?: string;
       }
   >({ status: "loading" });
 
@@ -402,7 +436,9 @@ function AssignmentsScreen() {
     const controller = new AbortController();
     let active = true;
 
-    setState({ status: "loading" });
+    queueMicrotask(() => {
+      if (active) setState({ status: "loading" });
+    });
     hospitalService
       .getBranchProfile(controller.signal)
       .then(async (hospitalResponse) => {
@@ -414,11 +450,11 @@ function AssignmentsScreen() {
           assignedServiceResponse,
         ] = await Promise.all([
           departmentService.getAll(
-            { page: 1, pageSize: 100, status: BaseStatus.Active },
+            { page: 1, pageSize: 10, status: BaseStatus.Active },
             controller.signal,
           ),
           medicalServiceService.getAll(
-            { page: 1, pageSize: 100 },
+            { page: 1, pageSize: 10 },
             controller.signal,
           ),
           hospitalService.getAssignedDepartments(
@@ -431,8 +467,8 @@ function AssignmentsScreen() {
           ),
         ]);
         const [departmentPages, servicePages, assignedDepartmentPages, assignedServicePages] = await Promise.all([
-          fetchRemainingPages(departmentResponse.data.TotalPages, (page) => departmentService.getAll({ page, pageSize: 100, status: BaseStatus.Active }, controller.signal)),
-          fetchRemainingPages(serviceResponse.data.TotalPages, (page) => medicalServiceService.getAll({ page, pageSize: 100 }, controller.signal)),
+          fetchRemainingPages(departmentResponse.data.TotalPages, (page) => departmentService.getAll({ page, pageSize: 10, status: BaseStatus.Active }, controller.signal)),
+          fetchRemainingPages(serviceResponse.data.TotalPages, (page) => medicalServiceService.getAll({ page, pageSize: 10 }, controller.signal)),
           fetchRemainingPages(assignedDepartmentResponse.data.TotalPages, (page) => hospitalService.getAssignedDepartments(hospital.uuid, controller.signal, page)),
           fetchRemainingPages(assignedServiceResponse.data.TotalPages, (page) => hospitalService.getAssignedMedicalServices(hospital.uuid, controller.signal, page)),
         ]);
@@ -490,64 +526,25 @@ function AssignmentsScreen() {
     );
   }
 
-  const hasChanges =
-    !sameUuidSelection(
-      state.assigned.departmentUuids,
-      state.selected.departmentUuids,
-    ) ||
-    !sameUuidSelection(
-      state.assigned.medicalServiceUuids,
-      state.selected.medicalServiceUuids,
-    );
-
-  function toggleAssignment(
+  async function toggleAssignment(
     key: keyof HospitalAssignmentSelection,
     uuid: string,
   ) {
-    setState((current) => {
-      if (current.status !== "success") return current;
-      const selected = new Set(current.selected[key]);
-      if (selected.has(uuid)) selected.delete(uuid);
-      else selected.add(uuid);
+    if (isSaving || state.status !== "success") return;
 
-      return {
-        ...current,
-        selected: { ...current.selected, [key]: [...selected] },
-        savedMessage: undefined,
-        saveError: undefined,
-      };
-    });
-  }
+    const selected = new Set(state.selected[key]);
+    if (selected.has(uuid)) selected.delete(uuid);
+    else selected.add(uuid);
+    const nextSelection: HospitalAssignmentSelection = {
+      ...state.selected,
+      [key]: [...selected],
+    };
 
-  function resetChanges() {
-    setState((current) =>
-      current.status === "success"
-        ? {
-            ...current,
-            selected: {
-              departmentUuids: [...current.assigned.departmentUuids],
-              medicalServiceUuids: [...current.assigned.medicalServiceUuids],
-            },
-            savedMessage: undefined,
-            saveError: undefined,
-          }
-        : current,
-    );
-  }
-
-  async function saveAssignments() {
-    if (state.status !== "success" || !hasChanges) return;
     setIsSaving(true);
-    setState((current) =>
-      current.status === "success"
-        ? { ...current, savedMessage: undefined, saveError: undefined }
-        : current,
-    );
-
     try {
       const response = await hospitalService.updateAssignments(
         state.hospital.uuid,
-        state.selected,
+        nextSelection,
       );
       setState((current) =>
         current.status === "success"
@@ -558,21 +555,17 @@ function AssignmentsScreen() {
                 departmentUuids: [...response.data.departmentUuids],
                 medicalServiceUuids: [...response.data.medicalServiceUuids],
               },
-              savedMessage: response.message,
             }
           : current,
       );
+      success(
+        "Đã cập nhật danh mục chi nhánh",
+        response.message || "Trạng thái sử dụng đã được cập nhật.",
+      );
     } catch (error) {
-      setState((current) =>
-        current.status === "success"
-          ? {
-              ...current,
-              saveError: getHospitalSaveError(
-                error,
-                "Không thể lưu phân bổ. Vui lòng thử lại.",
-              ),
-            }
-          : current,
+      showError(
+        "Không thể cập nhật danh mục",
+        getHospitalSaveError(error, "Vui lòng thử lại."),
       );
     } finally {
       setIsSaving(false);
@@ -584,166 +577,360 @@ function AssignmentsScreen() {
       <PortalPageHeader
         eyebrow={`Phân bổ danh mục · ${state.hospital.name}`}
         title="Chuyên khoa và dịch vụ"
-        description="Chọn danh mục đang được cung cấp tại chi nhánh."
-        actions={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!hasChanges || isSaving}
-              onClick={resetChanges}
-            >
-              Hủy thay đổi
-            </Button>
-            <Button
-              type="button"
-              disabled={!hasChanges || isSaving}
-              onClick={saveAssignments}
-            >
-              {isSaving ? "Đang lưu..." : "Lưu phân bổ"}
-            </Button>
-          </>
-        }
+        description="Bật hoặc tắt trực tiếp danh mục được cung cấp tại chi nhánh."
       />
-      {state.savedMessage ? (
-        <p
-          role="status"
-          className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
-        >
-          {state.savedMessage}
-        </p>
-      ) : null}
-      {state.saveError ? (
-        <p
-          role="alert"
-          className="border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-        >
-          {state.saveError}
-        </p>
-      ) : null}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <AssignmentList
-          title="Chuyên khoa"
-          items={state.departments}
-          selectedUuids={state.selected.departmentUuids}
-          disabled={isSaving}
-          onToggle={(uuid) => toggleAssignment("departmentUuids", uuid)}
+      <MetricGrid>
+        <MetricCard
+          label="Tổng số dịch vụ"
+          value={String(state.services.length)}
+          detail={`${state.selected.medicalServiceUuids.length} dịch vụ đang sử dụng`}
+          icon={<Activity className="size-5" />}
         />
-        <AssignmentList
-          title="Dịch vụ"
-          items={state.services}
-          selectedUuids={state.selected.medicalServiceUuids}
-          disabled={isSaving}
-          onToggle={(uuid) => toggleAssignment("medicalServiceUuids", uuid)}
+        <MetricCard
+          label="Tổng số khoa"
+          value={String(state.departments.length)}
+          detail={`${state.selected.departmentUuids.length} khoa đang sử dụng`}
+          icon={<Stethoscope className="size-5" />}
         />
+        <MetricCard
+          label="Đang sử dụng khoa"
+          value={String(state.selected.departmentUuids.length)}
+          detail="Được phân bổ cho chi nhánh"
+          icon={<CheckCircle2 className="size-5" />}
+          tone="green"
+        />
+        <MetricCard
+          label="Đang sử dụng dịch vụ"
+          value={String(state.selected.medicalServiceUuids.length)}
+          detail="Được phân bổ cho chi nhánh"
+          icon={<CheckCircle2 className="size-5" />}
+          tone="cyan"
+        />
+      </MetricGrid>
+      <div className="grid grid-cols-1 items-start gap-6">
+        <div className="min-w-0">
+          <AssignmentList
+            title="Chuyên khoa"
+            kind="department"
+            items={state.departments}
+            selectedUuids={state.selected.departmentUuids}
+            disabled={isSaving}
+            onToggle={(uuid) => void toggleAssignment("departmentUuids", uuid)}
+            onViewDetail={(item) => setDetailItem({ kind: "department", item })}
+          />
+        </div>
+        <div className="min-w-0">
+          <AssignmentList
+            title="Dịch vụ"
+            kind="service"
+            items={state.services}
+            selectedUuids={state.selected.medicalServiceUuids}
+            disabled={isSaving}
+            onToggle={(uuid) => void toggleAssignment("medicalServiceUuids", uuid)}
+            onViewDetail={(item) => setDetailItem({ kind: "service", item })}
+          />
+        </div>
       </div>
+      <Dialog open={Boolean(detailItem)} onOpenChange={(open) => { if (!open) setDetailItem(null); }}>
+        <DialogContent className="max-w-4xl">
+          {detailItem ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{detailItem.item.name}</DialogTitle>
+                <DialogDescription>
+                  Thông tin chi tiết {detailItem.kind === "department" ? "khoa khám" : "dịch vụ khám"}.
+                </DialogDescription>
+              </DialogHeader>
+              {detailItem.kind === "service" ? (
+                <MedicalServiceAssignmentDetail
+                  item={detailItem.item}
+                  active={selectedStatus(detailItem.item.uuid, state.selected)}
+                />
+              ) : (
+                <>
+                  <DetailGrid>
+                    <DetailItem label="Slug" value={detailItem.item.slug} />
+                    <DetailItem label="Trạng thái" value={selectedStatus(detailItem.item.uuid, state.selected) ? "Đang sử dụng" : "Chưa sử dụng"} />
+                  </DetailGrid>
+                  <section className="rounded-lg border p-4">
+                    <h3 className="mb-2 font-semibold text-[#173b57]">Mô tả chuyên khoa</h3>
+                    <SafeMarkdown content={detailItem.item.description} />
+                  </section>
+                </>
+              )}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+type AssignmentItem = {
+  uuid: string;
+  name: string;
+  slug: string;
+  description: string;
+  detailService?: string;
+  image?: string;
+  icon?: string;
+  price?: number;
+  isInsured?: boolean;
+  insuranceCap?: number;
+  updatedAt: Date;
+};
+
+function MedicalServiceAssignmentDetail({
+  item,
+  active,
+}: {
+  item: AssignmentItem;
+  active: boolean;
+}) {
+  return (
+    <div className="space-y-5">
+      <section className="grid gap-4 rounded-xl border bg-slate-50 p-4 sm:grid-cols-[9rem_minmax(0,1fr)]">
+        <div className="flex min-h-28 items-center justify-center overflow-hidden rounded-lg border bg-white">
+          {item.image ? (
+            <img
+              src={item.image}
+              alt={`Hình ảnh ${item.name}`}
+              className="h-full min-h-28 w-full object-cover"
+            />
+          ) : (
+            <Activity className="size-9 text-muted-foreground" aria-hidden="true" />
+          )}
+        </div>
+        <div className="flex flex-col justify-center">
+          <p className="text-xs font-semibold uppercase tracking-wide text-primary">Dịch vụ y tế</p>
+          <h3 className="mt-1 text-xl font-bold text-[#173b57]">{item.name}</h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Thông tin dịch vụ được cung cấp tại chi nhánh hiện tại.
+          </p>
+        </div>
+      </section>
+      <section className="rounded-xl border p-4">
+        <h3 className="mb-4 font-semibold text-[#173b57]">Thông tin dịch vụ</h3>
+        <DetailGrid>
+          <DetailItem label="Slug" value={<span className="break-all font-mono text-xs">{item.slug}</span>} />
+          <DetailItem label="Trạng thái" value={active ? "Đang sử dụng" : "Chưa sử dụng"} />
+          <DetailItem label="Giá tiền" value={moneyFormatter.format(item.price ?? 0)} />
+          <DetailItem label="Bảo hiểm" value={item.isInsured ? `Có · ${Math.round((item.insuranceCap ?? 0) * 100)}%` : "Không áp dụng"} />
+        </DetailGrid>
+      </section>
+      <section className="rounded-xl border p-4">
+        <h3 className="mb-2 font-semibold text-[#173b57]">Mô tả dịch vụ</h3>
+        <SafeMarkdown content={item.description} />
+      </section>
+      {item.detailService ? (
+        <section className="rounded-xl border p-4">
+          <h3 className="mb-2 font-semibold text-[#173b57]">Chi tiết thực hiện</h3>
+          <SafeMarkdown content={item.detailService} />
+        </section>
+      ) : null}
     </div>
   );
 }
 
 function AssignmentList({
   title,
+  kind,
   items,
   selectedUuids,
   disabled,
   onToggle,
+  onViewDetail,
 }: {
   title: string;
-  items: Array<{ uuid: string; name: string; description: string }>;
+  kind: "department" | "service";
+  items: AssignmentItem[];
   selectedUuids: string[];
   disabled: boolean;
-  onToggle: (uuid: string) => void;
+  onToggle: (uuid: string) => void | Promise<void>;
+  onViewDetail?: (item: AssignmentItem) => void;
 }) {
   const [draftQuery, setDraftQuery] = useState("");
+  const [draftStatus, setDraftStatus] = useState<"all" | "active" | "inactive">("all");
+  const [draftInsurance, setDraftInsurance] = useState<"all" | "insured" | "uninsured">("all");
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | "active" | "inactive">("all");
+  const [insurance, setInsurance] = useState<"all" | "insured" | "uninsured">("all");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
   const filteredItems = items.filter((item) =>
     `${item.name} ${item.description}`
       .toLocaleLowerCase("vi")
-      .includes(query.trim().toLocaleLowerCase("vi")),
+      .includes(query.trim().toLocaleLowerCase("vi")) &&
+      (status === "all" ||
+      (status === "active" && selectedUuids.includes(item.uuid)) ||
+      (status === "inactive" && !selectedUuids.includes(item.uuid))) &&
+    (kind !== "service" ||
+      insurance === "all" ||
+      (insurance === "insured" && item.isInsured) ||
+      (insurance === "uninsured" && !item.isInsured)),
   );
-  const totalPages = Math.max(1, Math.ceil(filteredItems.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginatedItems = filteredItems.slice(
-    (safePage - 1) * INTERNAL_PAGE_SIZE,
-    safePage * INTERNAL_PAGE_SIZE,
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
   );
+  const rows = paginatedItems.map((item) => {
+    const isSelected = selectedUuids.includes(item.uuid);
+    const statusSwitch = (
+      <div key={`${item.uuid}-status`} className="flex items-center whitespace-nowrap">
+        <Switch.Root
+          aria-label={`${isSelected ? "Tắt" : "Kích hoạt"} ${item.name}`}
+          checked={isSelected}
+          disabled={disabled}
+          onCheckedChange={() => void onToggle(item.uuid)}
+          className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-slate-300 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked]:bg-primary data-[disabled]:cursor-wait data-[disabled]:opacity-60"
+        >
+          <Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" />
+        </Switch.Root>
+      </div>
+    );
+
+    if (kind === "department") {
+      return [
+        <div key={`${item.uuid}-name`} className="flex items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+            {item.icon ? (
+              <img
+                src={item.icon}
+                alt=""
+                className="size-7 rounded-md object-contain"
+                onError={(event) => {
+                  event.currentTarget.classList.add("hidden");
+                  event.currentTarget.nextElementSibling?.classList.remove("hidden");
+                }}
+              />
+            ) : null}
+            <Stethoscope
+              className={item.icon ? "hidden size-5" : "size-5"}
+              aria-hidden="true"
+            />
+          </span>
+          <div>
+            <p className="font-semibold">{item.name}</p>
+          </div>
+        </div>,
+        item.slug,
+        <span key={`${item.uuid}-description`} className="block max-w-96 whitespace-normal text-muted-foreground">
+          {markdownToPlainText(item.description) || "Chưa có mô tả"}
+        </span>,
+        statusSwitch,
+        isSelected ? formatSafeDate(item.updatedAt) : "—",
+      ];
+    }
+
+    return [
+      <div key={`${item.uuid}-name`}>
+        <p className="font-semibold">{item.name}</p>
+        <p className="mt-1 font-mono text-xs font-normal text-muted-foreground">{item.slug}</p>
+      </div>,
+      <span key={`${item.uuid}-description`} className="block max-w-96 whitespace-normal text-muted-foreground">
+        {markdownToPlainText(item.description) || "Chưa có mô tả"}
+      </span>,
+      typeof item.price === "number" ? moneyFormatter.format(item.price) : "—",
+      item.isInsured ? `Có · ${Math.round((item.insuranceCap ?? 0) * 100)}%` : "Không",
+      statusSwitch,
+      isSelected ? formatSafeDate(item.updatedAt) : "—",
+      <Button key={`${item.uuid}-detail`} type="button" size="sm" variant="outline" onClick={() => onViewDetail?.(item)}>
+        Xem chi tiết
+      </Button>,
+    ];
+  });
 
   return (
     <PortalSection
       title={title}
       description={`${selectedUuids.length}/${items.length} đang áp dụng`}
     >
-      <form className="flex flex-wrap gap-2 border-b p-4" onSubmit={(event) => {
+      <form className="flex flex-wrap items-center gap-3 border-b bg-[#fbfdfe] p-4" onSubmit={(event) => {
         event.preventDefault();
         setQuery(draftQuery);
+        setStatus(draftStatus);
+        setInsurance(draftInsurance);
         setPage(1);
       }}>
-        <label className="min-w-40 flex-1">
-          <span className="sr-only">Tìm {title.toLocaleLowerCase("vi")}</span>
-          <Input
-            value={draftQuery}
-            onChange={(event) => setDraftQuery(event.currentTarget.value)}
-            placeholder={`Tìm ${title.toLocaleLowerCase("vi")}`}
-            className="h-9"
-          />
+        <label className="relative min-w-56 flex-1">
+            <span className="sr-only">Tìm {title.toLocaleLowerCase("vi")}</span>
+            <Input
+              value={draftQuery}
+              onChange={(event) => setDraftQuery(event.currentTarget.value)}
+              placeholder={`Tìm ${title.toLocaleLowerCase("vi")}...`}
+              className="h-10"
+            />
         </label>
-        <Button type="submit" size="sm">Lọc</Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => {
-          setDraftQuery("");
-          setQuery("");
-          setPage(1);
-        }}>Đặt lại</Button>
+        <select
+            value={draftStatus}
+            onChange={(event) =>
+              setDraftStatus(event.currentTarget.value as typeof draftStatus)
+            }
+            aria-label={`Lọc trạng thái ${title.toLocaleLowerCase("vi")}`}
+            className="h-10 rounded-md border bg-white px-3 text-sm"
+        >
+          <option value="all">Tất cả trạng thái</option>
+          <option value="active">Đang sử dụng</option>
+          <option value="inactive">Chưa sử dụng</option>
+        </select>
+        {kind === "service" ? (
+          <select
+            value={draftInsurance}
+            onChange={(event) => setDraftInsurance(event.currentTarget.value as typeof draftInsurance)}
+            aria-label="Lọc bảo hiểm"
+            className="h-10 rounded-md border bg-white px-3 text-sm"
+          >
+            <option value="all">Tất cả bảo hiểm</option>
+            <option value="insured">Có bảo hiểm</option>
+            <option value="uninsured">Không có bảo hiểm</option>
+          </select>
+        ) : null}
+        <div className="ml-auto flex gap-2">
+          <Button type="button" variant="outline" className="h-10" onClick={() => {
+            setDraftQuery("");
+            setDraftStatus("all");
+            setDraftInsurance("all");
+            setQuery("");
+            setStatus("all");
+            setInsurance("all");
+            setPage(1);
+          }}>Đặt lại</Button>
+          <Button type="submit" className="h-10">Lọc</Button>
+        </div>
       </form>
       {filteredItems.length > 0 ? (
-        <div className="divide-y">
-          {paginatedItems.map((item) => {
-            const isSelected = selectedUuids.includes(item.uuid);
-            return (
-              <label
-                key={item.uuid}
-                className="flex cursor-pointer items-start justify-between gap-4 px-5 py-4 hover:bg-muted/35"
-              >
-                <span className="flex min-w-0 items-start gap-3">
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    disabled={disabled}
-                    onChange={() => onToggle(item.uuid)}
-                    className="mt-1 size-4 shrink-0 accent-primary"
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">{item.name}</span>
-                    <span className="mt-1 line-clamp-2 block text-xs leading-5 text-muted-foreground">
-                      {markdownToPlainText(item.description)}
-                    </span>
-                  </span>
-                </span>
-                <StatusPill
-                  tone={isSelected ? "green" : "neutral"}
-                  className="shrink-0 whitespace-nowrap"
-                >
-                  {isSelected ? "Đang áp dụng" : "Chưa áp dụng"}
-                </StatusPill>
-              </label>
-            );
-          })}
-        </div>
+        <PortalTable
+          caption={`Danh sách ${title.toLocaleLowerCase("vi")}`}
+          columns={kind === "department"
+            ? [title, "Slug", "Mô tả", "Trạng thái", "Ngày kích hoạt"]
+            : [title, "Mô tả", "Giá tiền", "Bảo hiểm", "Trạng thái", "Ngày kích hoạt", "Thao tác"]}
+          rows={rows}
+        />
       ) : (
         <p className="p-8 text-center text-sm text-muted-foreground">
           Không tìm thấy {title.toLocaleLowerCase("vi")} phù hợp.
         </p>
       )}
-      <PortalPagination page={safePage} totalItems={filteredItems.length} onPageChange={setPage} alwaysVisible />
+      <PortalPagination
+        page={safePage}
+        pageSize={pageSize}
+        totalItems={filteredItems.length}
+        onPageChange={setPage}
+        onPageSizeChange={(value) => {
+          setPageSize(value);
+          setPage(1);
+        }}
+        alwaysVisible
+      />
     </PortalSection>
   );
 }
 
-function sameUuidSelection(left: string[], right: string[]) {
-  return (
-    left.length === right.length &&
-    left.every((uuid) => right.includes(uuid))
-  );
+function selectedStatus(uuid: string, selection: HospitalAssignmentSelection) {
+  return selection.departmentUuids.includes(uuid) ||
+    selection.medicalServiceUuids.includes(uuid);
 }
 
 async function fetchRemainingPages<T>(totalPages: number, loadPage: (page: number) => Promise<{ data: { Items: T[] } }>) {
@@ -773,6 +960,7 @@ export function BranchRoomsScreen() {
   const [draftFilters, setDraftFilters] = useState(emptyRoomFilters);
   const [filters, setFilters] = useState(emptyRoomFilters);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
   const [state, setState] = useState<
     | { status: "loading" }
     | { status: "error"; message: string }
@@ -863,11 +1051,11 @@ export function BranchRoomsScreen() {
     (filters.status === "all" || room.status === filters.status) &&
     room.name.toLocaleLowerCase("vi").includes(normalizedSearch),
   );
-  const totalPages = Math.max(1, Math.ceil(visibleRooms.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(visibleRooms.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginatedRooms = visibleRooms.slice(
-    (safePage - 1) * INTERNAL_PAGE_SIZE,
-    safePage * INTERNAL_PAGE_SIZE,
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
   );
 
   function openCreateForm() {
@@ -961,17 +1149,28 @@ export function BranchRoomsScreen() {
   }
 
   const roomRows = paginatedRooms.map((room) => {
-    const status = roomStatuses[room.status];
     const disabled = room.status === RoomStatus.Disabled;
     return [
-      room.name,
-      <StatusPill key={`${room.uuid}-status`} tone={status.tone}>{status.label}</StatusPill>,
+      <div key={`${room.uuid}-name`} className="flex items-center gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+          <DoorOpen className="size-5" aria-hidden="true" />
+        </span>
+        <span className="font-semibold">{room.name}</span>
+      </div>,
+      <div key={`${room.uuid}-status`} className="flex items-center whitespace-nowrap">
+        <Switch.Root
+          aria-label={`${disabled ? "Kích hoạt" : "Vô hiệu hóa"} ${room.name}`}
+          checked={!disabled}
+          disabled={isSaving}
+          onCheckedChange={() => void toggleRoom(room)}
+          className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-slate-300 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked]:bg-primary data-[disabled]:cursor-wait data-[disabled]:opacity-60"
+        >
+          <Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" />
+        </Switch.Root>
+      </div>,
       formatHospitalDate(room.updatedAt),
       <div key={`${room.uuid}-actions`} className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => { setEditingRoom(room); setRoomName(room.name); setRoomStatus(room.status); setShowForm(true); setMessage(""); }}><Pencil />Sửa</Button>
-        <Button type="button" size="sm" variant={disabled ? "default" : "outline"} disabled={isSaving} onClick={() => void toggleRoom(room)}>
-          {disabled ? "Kích hoạt" : "Vô hiệu hóa"}
-        </Button>
       </div>,
     ];
   });
@@ -1002,38 +1201,38 @@ export function BranchRoomsScreen() {
       ) : null}
       {message ? <p role={message.startsWith("Không thể") ? "alert" : "status"} className={`border px-4 py-3 text-sm ${message.startsWith("Không thể") ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>{message}</p> : null}
       <PortalSection title="Danh sách phòng">
-        <form className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-2" onSubmit={(event) => {
+        <form className="flex flex-wrap items-center gap-3 border-b bg-[#fbfdfe] p-4" onSubmit={(event) => {
           event.preventDefault();
           setFilters(draftFilters);
           setPage(1);
         }}>
-          <label>
+          <label className="min-w-56 flex-1">
             <span className="sr-only">Tìm theo tên phòng</span>
             <Input
               value={draftFilters.search}
               onChange={(event) => setDraftFilters({ ...draftFilters, search: event.currentTarget.value })}
               placeholder="Tìm theo tên phòng"
-              className="h-9"
+              className="h-10"
             />
           </label>
-          <label>
+          <label className="w-full sm:w-52">
             <span className="sr-only">Lọc theo trạng thái phòng</span>
             <select
               value={draftFilters.status}
               onChange={(event) => setDraftFilters({ ...draftFilters, status: event.currentTarget.value as RoomStatus | "all" })}
-              className="h-9 w-full rounded-md border bg-white px-3 text-sm"
+              className="h-10 w-full rounded-md border bg-white px-3 text-sm"
             >
               <option value="all">Tất cả trạng thái</option>
               {Object.entries(roomStatuses).map(([value, status]) => <option key={value} value={value}>{status.label}</option>)}
             </select>
           </label>
-          <div className="flex gap-2 sm:col-span-2 sm:justify-end">
-            <Button type="submit" size="sm">Lọc</Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => {
+          <div className="ml-auto flex gap-2">
+            <Button type="button" variant="outline" className="h-10 px-4" onClick={() => {
               setDraftFilters(emptyRoomFilters);
               setFilters(emptyRoomFilters);
               setPage(1);
             }}>Đặt lại</Button>
+            <Button type="submit" className="h-10 px-4">Lọc</Button>
           </div>
         </form>
         {roomRows.length > 0 ? (
@@ -1041,7 +1240,17 @@ export function BranchRoomsScreen() {
         ) : (
           <p className="p-8 text-center text-sm text-muted-foreground">{rooms.length ? "Không có phòng phù hợp với bộ lọc." : "Chi nhánh chưa có phòng khám nào."}</p>
         )}
-        <PortalPagination page={safePage} totalItems={visibleRooms.length} onPageChange={setPage} alwaysVisible />
+        <PortalPagination
+          page={safePage}
+          pageSize={pageSize}
+          totalItems={visibleRooms.length}
+          onPageChange={setPage}
+          onPageSizeChange={(value) => {
+            setPageSize(value);
+            setPage(1);
+          }}
+          alwaysVisible
+        />
       </PortalSection>
     </div>
   );
@@ -1056,6 +1265,7 @@ type StaffFilters = {
 const emptyStaffFilters: StaffFilters = { search: "", role: "all", status: "all" };
 
 function StaffAccountsScreen() {
+  const router = useRouter();
   const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -1063,6 +1273,7 @@ function StaffAccountsScreen() {
   const [draftFilters, setDraftFilters] = useState(emptyStaffFilters);
   const [filters, setFilters] = useState(emptyStaffFilters);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [roleUuid, setRoleUuid] = useState("");
@@ -1203,11 +1414,11 @@ function StaffAccountsScreen() {
       (!normalizedSearch || searchText.includes(normalizedSearch))
     );
   });
-  const totalPages = Math.max(1, Math.ceil(filteredStaff.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredStaff.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginatedStaff = filteredStaff.slice(
-    (safePage - 1) * INTERNAL_PAGE_SIZE,
-    safePage * INTERNAL_PAGE_SIZE,
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
   );
   function resetForm() {
     setPhone("");
@@ -1223,18 +1434,7 @@ function StaffAccountsScreen() {
   }
 
   function editStaff(member: HospitalStaffMember) {
-    setEditingStaff(member);
-    setStaffName(member.DisplayName === member.phone ? "" : member.DisplayName);
-    setStaffEmail(member.email ?? "");
-    setStaffGender(member.gender ?? Gender.Other);
-    setStaffBirthdate(member.birthdate ?? "");
-    setPhone(member.phone);
-    setRoleUuid(member.roleUuid);
-    setPassword("");
-    setSpecialty("");
-    setDepartmentUuid("");
-    setMessage("");
-    setShowForm(true);
+    router.push(`/noi-bo/trang-tong/nhan-su/${encodeURIComponent(member.accountUuid)}/chinh-sua`);
   }
 
   async function saveStaff(event: FormEvent<HTMLFormElement>) {
@@ -1379,46 +1579,42 @@ function StaffAccountsScreen() {
   }
 
   const rows = paginatedStaff.map((member) => [
-    <div key={`${member.accountUuid}-identity`}>
-      <p className="font-medium">{member.DisplayName}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{member.phone}</p>
+    <div key={`${member.accountUuid}-avatar`} className="flex size-10 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-sm font-bold text-primary">
+      {member.avatar ? <img src={member.avatar} alt="" className="size-full object-cover" /> : member.DisplayName.slice(0, 1).toUpperCase()}
     </div>,
+    <div key={`${member.accountUuid}-name`} className="flex items-center gap-2">
+      <span className="font-medium">{member.DisplayName}</span>
+      {canUpdate ? (
+        <Button type="button" size="icon-sm" variant="ghost" title="Đặt lại mật khẩu" aria-label={`Đặt lại mật khẩu cho ${member.DisplayName}`} disabled={isSaving} onClick={() => setPasswordReset({ member, password: "", confirmation: "", error: "" })}>
+          <KeyRound />
+        </Button>
+      ) : null}
+    </div>,
+    member.phone,
+    member.email || "—",
     <StatusPill
       key={`${member.accountUuid}-role`}
       tone={getStaffRoleTone(roles.find((role) => role.uuid === member.roleUuid))}
     >
       {member.RoleName}
     </StatusPill>,
-    member.DepartmentName ??
-      (roles.find((role) => role.uuid === member.roleUuid)?.isDoctor
-        ? "Chưa gán chuyên khoa"
-        : "Nhân sự chi nhánh"),
-    <StaffAccountStatus key={`${member.accountUuid}-status`} status={member.status} />,
+    <Switch.Root
+      key={`${member.accountUuid}-status`}
+      aria-label={`${member.status === BaseStatus.Active ? "Vô hiệu hóa" : "Kích hoạt"} ${member.DisplayName}`}
+      checked={member.status === BaseStatus.Active}
+      disabled={!canUpdate || isSaving}
+      onCheckedChange={() => void toggleStatus(member)}
+      className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-slate-300 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked]:bg-primary data-[disabled]:cursor-wait data-[disabled]:opacity-60"
+    >
+      <Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" />
+    </Switch.Root>,
     formatHospitalDate(member.updatedAt),
     <div key={`${member.accountUuid}-actions`} className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant="outline" onClick={() => setViewingAccountUuid(member.accountUuid)}>
         <Eye />Xem chi tiết
       </Button>
       {canUpdate ? (
-        <>
-          <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => editStaff(member)}>Chỉnh sửa</Button>
-          <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => setPasswordReset({ member, password: "", confirmation: "", error: "" })}>
-            Đặt lại mật khẩu
-          </Button>
-        </>
-      ) : null}
-      {canUpdate && member.doctorUuid ? (
-        <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => setDepartmentEdit({
-          member,
-          departmentUuid: departments.find((department) => department.uuid === member.departmentUuid)?.uuid ?? "",
-          error: "",
-        })}><Pencil />Đổi chuyên khoa</Button>
-      ) : null}
-      {canUpdate ? (
-        <Button type="button" size="sm" variant={member.status === BaseStatus.Active ? "outline" : "default"}
-          disabled={isSaving} onClick={() => toggleStatus(member)}>
-          {member.status === BaseStatus.Active ? "Vô hiệu hóa" : "Kích hoạt"}
-        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => editStaff(member)}>Chỉnh sửa</Button>
       ) : null}
     </div>,
   ]);
@@ -1435,9 +1631,7 @@ function StaffAccountsScreen() {
             size="sm"
             disabled={isSaving}
             onClick={() => {
-              resetForm();
-              setShowForm(true);
-              setMessage("");
+              router.push("/noi-bo/trang-tong/nhan-su/tao-moi");
             }}
           >
             <Plus />
@@ -1453,24 +1647,37 @@ function StaffAccountsScreen() {
           {message}
         </p>
       ) : null}
+      <MetricGrid>
+        <MetricCard label="Tổng nhân sự" value={String(staff.length)} detail="Tài khoản thuộc chi nhánh" icon={<Activity className="size-5" />} />
+        <MetricCard label="Đang hoạt động" value={String(staff.filter((item) => item.status === BaseStatus.Active).length)} detail="Có thể đăng nhập và làm việc" icon={<CheckCircle2 className="size-5" />} tone="green" />
+        <MetricCard label="Bác sĩ" value={String(staff.filter((item) => item.doctorUuid).length)} detail="Nhân sự có hồ sơ bác sĩ" icon={<Stethoscope className="size-5" />} tone="blue" />
+        <MetricCard label="Chưa cập nhật email" value={String(staff.filter((item) => !item.email).length)} detail="Cần bổ sung thông tin liên hệ" icon={<KeyRound className="size-5" />} tone="amber" />
+      </MetricGrid>
       <Dialog open={Boolean(viewedStaff)} onOpenChange={(open) => {
         if (!open) setViewingAccountUuid(null);
       }}>
         {viewedStaff ? (
-          <DialogContent>
+          <DialogContent className="max-w-3xl">
             <DialogHeader>
               <DialogTitle>Thông tin nhân sự</DialogTitle>
               <DialogDescription>{hospital.name}</DialogDescription>
             </DialogHeader>
+            <div className="flex items-center gap-4 rounded-xl border bg-slate-50 p-4">
+              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10 text-xl font-bold text-primary">
+                {viewedStaff.avatar ? <img src={viewedStaff.avatar} alt="" className="size-full object-cover" /> : viewedStaff.DisplayName.slice(0, 1).toUpperCase()}
+              </div>
+              <div>
+                <p className="text-lg font-bold text-[#173b57]">{viewedStaff.DisplayName}</p>
+                <p className="text-sm text-muted-foreground">{viewedStaff.RoleName}</p>
+              </div>
+            </div>
             <DetailGrid>
               <DetailItem label="Họ và tên" value={viewedStaff.DisplayName === viewedStaff.phone ? "Chưa có thông tin" : viewedStaff.DisplayName} />
               <DetailItem label="Số điện thoại" value={viewedStaff.phone} />
+              <DetailItem label="Email" value={viewedStaff.email || "Chưa có thông tin"} />
               <DetailItem label="Vai trò" value={viewedStaff.RoleName} />
-              {viewedStaff.hasStaffNameProfile ? <>
-                <DetailItem label="Email" value={viewedStaff.email || "Chưa có thông tin"} />
-                <DetailItem label="Giới tính" value={viewedStaff.gender === Gender.Male ? "Nam" : viewedStaff.gender === Gender.Female ? "Nữ" : "Khác"} />
-                <DetailItem label="Ngày sinh" value={viewedStaff.birthdate ? viewedStaff.birthdate.split("-").reverse().join("/") : "Chưa có thông tin"} />
-              </> : null}
+              <DetailItem label="Giới tính" value={viewedStaff.gender === Gender.Male ? "Nam" : viewedStaff.gender === Gender.Female ? "Nữ" : viewedStaff.gender === Gender.Other ? "Khác" : "Chưa có thông tin"} />
+              <DetailItem label="Ngày sinh" value={viewedStaff.birthdate ? viewedStaff.birthdate.split("-").reverse().join("/") : "Chưa có thông tin"} />
               <DetailItem label="Trạng thái" value={<StaffAccountStatus status={viewedStaff.status} />} />
               {viewedStaff.doctorUuid || viewedRole?.isDoctor ? (
                 <>
@@ -1693,7 +1900,7 @@ function StaffAccountsScreen() {
       <PortalSection
         title="Danh sách nhân sự"
       >
-        <form className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-3" onSubmit={(event) => {
+        <form className="flex flex-wrap items-center gap-3 border-b bg-[#fbfdfe] p-4" onSubmit={(event) => {
           event.preventDefault();
           setFilters(draftFilters);
           setPage(1);
@@ -1703,13 +1910,13 @@ function StaffAccountsScreen() {
             value={draftFilters.search}
             onChange={(event) => setDraftFilters({ ...draftFilters, search: event.currentTarget.value })}
             placeholder="Tìm tên, số điện thoại, chuyên khoa"
-            className="h-9"
+             className="h-10 min-w-56 flex-1"
           />
           <select
             aria-label="Lọc theo vai trò"
             value={draftFilters.role}
             onChange={(event) => setDraftFilters({ ...draftFilters, role: event.currentTarget.value })}
-            className="h-9 rounded-md border bg-white px-3 text-sm"
+             className="h-10 w-full rounded-md border bg-white px-3 text-sm sm:w-52"
           >
             <option value="all">Tất cả vai trò</option>
             {roles.map((role) => (
@@ -1720,25 +1927,25 @@ function StaffAccountsScreen() {
             aria-label="Lọc theo trạng thái"
             value={draftFilters.status}
             onChange={(event) => setDraftFilters({ ...draftFilters, status: event.currentTarget.value as StaffFilters["status"] })}
-            className="h-9 rounded-md border bg-white px-3 text-sm"
+             className="h-10 w-full rounded-md border bg-white px-3 text-sm sm:w-44"
           >
             <option value="all">Mọi trạng thái</option>
             <option value={BaseStatus.Active}>Hoạt động</option>
             <option value={BaseStatus.InActive}>Vô hiệu hóa</option>
           </select>
-          <div className="flex flex-wrap gap-2 sm:col-span-3 sm:justify-end">
-            <Button type="submit" size="sm">Lọc</Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => {
+          <div className="ml-auto flex gap-2">
+            <Button type="button" variant="outline" className="h-10 px-4" onClick={() => {
               setDraftFilters(emptyStaffFilters);
               setFilters(emptyStaffFilters);
               setPage(1);
             }}>Đặt lại</Button>
+            <Button type="submit" className="h-10 px-4">Lọc</Button>
           </div>
         </form>
         {rows.length > 0 ? (
           <PortalTable
             caption="Danh sách tài khoản nhân sự chi nhánh"
-            columns={["Nhân sự", "Vai trò", "Bộ phận", "Trạng thái", "Cập nhật", "Thao tác"]}
+            columns={["Avatar", "Tên", "Số điện thoại", "Email", "Vai trò", "Trạng thái", "Cập nhật", "Thao tác"]}
             rows={rows}
           />
         ) : (
@@ -1748,7 +1955,17 @@ function StaffAccountsScreen() {
               : "Chi nhánh chưa có tài khoản nhân sự."}
           </p>
         )}
-        <PortalPagination page={safePage} totalItems={filteredStaff.length} onPageChange={setPage} alwaysVisible />
+        <PortalPagination
+          page={safePage}
+          pageSize={pageSize}
+          totalItems={filteredStaff.length}
+          onPageChange={setPage}
+          onPageSizeChange={(value) => {
+            setPageSize(value);
+            setPage(1);
+          }}
+          alwaysVisible
+        />
       </PortalSection>
     </div>
   );

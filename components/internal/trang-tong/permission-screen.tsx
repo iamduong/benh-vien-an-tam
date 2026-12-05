@@ -101,6 +101,7 @@ export function PermissionManagementScreen() {
   const [filterDraft, setFilterDraft] = useState(defaultFilters);
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
   const [draft, setDraft] = useState<RoleDraft | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -150,11 +151,11 @@ export function PermissionManagementScreen() {
     : [];
   const activeCount = roles.filter((role) => role.status === BaseStatus.Active).length;
   const inactiveCount = roles.filter((role) => role.status === BaseStatus.InActive).length;
-  const totalPages = Math.max(1, Math.ceil(roles.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(roles.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginatedRoles = roles.slice(
-    (safePage - 1) * INTERNAL_PAGE_SIZE,
-    safePage * INTERNAL_PAGE_SIZE,
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
   );
   const availablePermissions = draft?.scope === AccessScope.Hospital
     ? permissions.filter((permission) => permission.scope === AccessScope.Hospital)
@@ -381,7 +382,16 @@ export function PermissionManagementScreen() {
               columns={["Role", "Phân loại", "Tài khoản", "Trạng thái", "Bản ghi", "Cập nhật", "Thao tác"]}
               rows={rows}
             />
-            <PortalPagination page={safePage} totalItems={roles.length} onPageChange={setPage} />
+            <PortalPagination
+              page={safePage}
+              pageSize={pageSize}
+              totalItems={roles.length}
+              onPageChange={setPage}
+              onPageSizeChange={(value) => {
+                setPageSize(value);
+                setPage(1);
+              }}
+            />
           </>
         ) : (
           <p className="p-8 text-center text-sm text-muted-foreground">Không có role phù hợp với bộ lọc.</p>

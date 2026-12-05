@@ -104,6 +104,7 @@ export function AccountsManagementScreen() {
   const [filterDraft, setFilterDraft] = useState(defaultFilters);
   const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [draft, setDraft] = useState<AccountDraft | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -152,11 +153,11 @@ export function AccountsManagementScreen() {
       (status === "all" || account.status === status) &&
       matchesRecord;
   });
-  const totalPages = Math.max(1, Math.ceil(filteredAccounts.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredAccounts.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginatedAccounts = filteredAccounts.slice(
-    (safePage - 1) * INTERNAL_PAGE_SIZE,
-    safePage * INTERNAL_PAGE_SIZE,
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
   );
 
   function openCreate() {
@@ -390,7 +391,7 @@ export function AccountsManagementScreen() {
         {rows.length > 0 ? (
           <>
             <PortalTable caption="Danh sách tài khoản hệ thống" columns={["Tài khoản", "Role", "Chi nhánh", "Email", "Trạng thái", "Cập nhật", "Thao tác"]} rows={rows} />
-            <PortalPagination page={safePage} totalItems={filteredAccounts.length} onPageChange={setPage} />
+            <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredAccounts.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} />
           </>
         ) : (
           <p className="p-8 text-center text-sm text-muted-foreground">Không có tài khoản phù hợp với bộ lọc.</p>

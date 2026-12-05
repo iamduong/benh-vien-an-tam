@@ -30,16 +30,10 @@ import { useToast } from "@/components/toast/toast-context";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   getVietnamToday,
+  isPastAppointmentTime,
   toAppointmentIso,
 } from "@/lib/booking/working-hours";
 import { formatAppointmentDateTime, formatPrice } from "@/lib/format";
@@ -295,7 +289,7 @@ function SelectedTargetBookingFlow({ type }: { type: BookingType }) {
       : "";
 
   function continueToReview() {
-    if (!patientName.trim() || !gender || !medicalCode.trim()) {
+    if (!patientName.trim() || !gender) {
       showError("Thiếu thông tin", "Vui lòng điền đầy đủ thông tin người khám.");
       return;
     }
@@ -317,7 +311,10 @@ function SelectedTargetBookingFlow({ type }: { type: BookingType }) {
     }
     if (
       !currentAvailability?.slots.some(
-        (slot) => slot.time === time && slot.isAvailable,
+        (slot) =>
+          slot.time === time &&
+          slot.isAvailable &&
+          !isPastAppointmentTime(date, slot.time),
       )
     ) {
       showError("Khung giờ không khả dụng", "Thời gian đã chọn không còn khả dụng.");
@@ -571,7 +568,6 @@ function MedicalServiceSummary({ service }: { service: MedicalService }) {
           Dịch vụ đã chọn
         </p>
         <h2 className="mt-2 text-xl font-bold leading-7">{service.name}</h2>
-        <HospitalFact icon={Clock3} value={service.workingHour} />
         <HospitalFact icon={WalletCards} value={`Chi phí: ${formatPrice(service.price)}`} />
         <div className="mt-5 border-t pt-5 text-sm">
           <SafeMarkdown content={service.description} showImages={false} />
@@ -704,7 +700,7 @@ function BookingForm({
   onRetryAvailability: () => void;
   onNext: () => void;
 }) {
-  const slots = availability?.slots.filter((slot) => slot.isAvailable) ?? [];
+  const slots = availability?.slots ?? [];
   return (
     <div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -721,7 +717,7 @@ function BookingForm({
       </div>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2 sm:col-span-2">
+        <div className="space-y-2">
           <Label htmlFor="hospital-patient-name">Họ và tên người khám</Label>
           <Input
             id="hospital-patient-name"
@@ -734,56 +730,57 @@ function BookingForm({
         </div>
         <div className="space-y-2">
           <Label htmlFor="hospital-patient-gender">Giới tính</Label>
-          <Select
-            items={genderOptions}
-            value={gender || null}
-            onValueChange={(value) => onGenderChange((value as Gender) || "")}
+          <select
+            id="hospital-patient-gender"
+            value={gender}
+            onChange={(event) =>
+              onGenderChange(event.currentTarget.value as Gender | "")
+            }
+            className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            <SelectTrigger id="hospital-patient-gender" className="w-full">
-              <SelectValue placeholder="Chọn giới tính" />
-            </SelectTrigger>
-            <SelectContent>
-              {genderOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            <option value="">Chọn giới tính</option>
+            {genderOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
-        <BookingInsuranceField
-          id="hospital-medical-code"
-          value={medicalCode}
-          onChange={onMedicalCodeChange}
-        />
+        <div className="sm:col-span-2">
+          <BookingInsuranceField
+            id="hospital-medical-code"
+            value={medicalCode}
+            onChange={onMedicalCodeChange}
+          />
+        </div>
       </div>
 
-      <div className="mt-6 space-y-6">
+      <div className="mt-8 grid gap-5 border-t pt-6 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <h3 className="text-base font-semibold">Lịch khám</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Chọn cơ sở, ngày và khung giờ phù hợp.
+          </p>
+        </div>
         {hospitalOptions.length ? (
           <div className="space-y-2">
             <Label htmlFor="service-hospital">Cơ sở thực hiện</Label>
-            <Select
-              items={hospitalOptions.map((hospital) => ({
-                value: hospital.uuid,
-                label: hospital.name,
-              }))}
-              value={hospitalUuid || null}
-              onValueChange={(value) => value && onHospitalChange(value)}
+            <select
+              id="service-hospital"
+              value={hospitalUuid}
+              onChange={(event) => onHospitalChange(event.currentTarget.value)}
+              className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              <SelectTrigger id="service-hospital" className="w-full">
-                <SelectValue placeholder="Chọn cơ sở thực hiện dịch vụ" />
-              </SelectTrigger>
-              <SelectContent>
-                {hospitalOptions.map((hospital) => (
-                  <SelectItem key={hospital.uuid} value={hospital.uuid}>
-                    {hospital.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <option value="">Chọn cơ sở thực hiện dịch vụ</option>
+              {hospitalOptions.map((hospital) => (
+                <option key={hospital.uuid} value={hospital.uuid}>
+                  {hospital.name}
+                </option>
+              ))}
+            </select>
           </div>
         ) : null}
-        <div className="max-w-sm space-y-2">
+        <div className="space-y-2">
           <Label htmlFor="hospital-appointment-date">Ngày khám</Label>
           <Input
             id="hospital-appointment-date"
@@ -797,40 +794,47 @@ function BookingForm({
           <p className="text-xs text-muted-foreground">Có thể chọn lịch trong 14 ngày tới.</p>
         </div>
 
-        {isLoadingAvailability ? (
-          <LoadingState label="Đang tải giờ khám khả dụng" />
-        ) : null}
-        {availabilityError ? (
-          <ErrorState message={availabilityError} onRetry={onRetryAvailability} />
-        ) : null}
-        {availability ? (
-          slots.length ? (
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label>Giờ khám</Label>
-                <span className="text-xs text-muted-foreground">
-                  Khung giờ: {availability.workingHour}
-                </span>
+        <div className="space-y-4 sm:col-span-2">
+          {isLoadingAvailability ? (
+            <LoadingState label="Đang tải giờ khám khả dụng" />
+          ) : null}
+          {availabilityError ? (
+            <ErrorState message={availabilityError} onRetry={onRetryAvailability} />
+          ) : null}
+          {availability ? (
+            slots.length ? (
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label>Giờ khám</Label>
+                  <span className="text-xs text-muted-foreground">
+                    Khung giờ: {availability.workingHour}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+                  {slots.map((slot) => {
+                    const disabled =
+                      !slot.isAvailable || isPastAppointmentTime(date, slot.time);
+                    return (
+                      <Button
+                        key={slot.appointmentAt}
+                        type="button"
+                        variant={time === slot.time ? "default" : "outline"}
+                        disabled={disabled}
+                        onClick={() => onTimeChange(slot.time)}
+                      >
+                        {slot.time}
+                      </Button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                {slots.map((slot) => (
-                  <Button
-                    key={slot.appointmentAt}
-                    type="button"
-                    variant={time === slot.time ? "default" : "outline"}
-                    onClick={() => onTimeChange(slot.time)}
-                  >
-                    {slot.time}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <EmptyState message="Ngày này chưa còn giờ khám khả dụng." />
-          )
-        ) : null}
+            ) : (
+              <EmptyState message="Ngày này chưa còn giờ khám khả dụng." />
+            )
+          ) : null}
+        </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2 sm:col-span-2">
           <Label htmlFor="hospital-booking-note">Ghi chú cho cơ sở</Label>
           <Textarea
             id="hospital-booking-note"
@@ -850,7 +854,6 @@ function BookingForm({
           disabled={
             !patientName.trim() ||
             !gender ||
-            !medicalCode.trim() ||
             (hospitalOptions.length > 0 && !hospitalUuid) ||
             !date ||
             !time

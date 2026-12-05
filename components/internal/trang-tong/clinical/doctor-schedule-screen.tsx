@@ -72,6 +72,7 @@ export function DoctorScheduleScreen() {
         return { q: "", from: today, to: today, status: "" };
     });
     const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
     const [state, setState] = useState<LoadState>({ status: "loading" });
 
     useEffect(() => {
@@ -98,11 +99,11 @@ export function DoctorScheduleScreen() {
     }
 
     const items = state.status === "success" ? state.items : [];
-    const totalPages = Math.max(1, Math.ceil(items.length / INTERNAL_PAGE_SIZE));
+    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
     const safePage = Math.min(page, totalPages);
     const paginatedItems = items.slice(
-        (safePage - 1) * INTERNAL_PAGE_SIZE,
-        safePage * INTERNAL_PAGE_SIZE,
+        (safePage - 1) * pageSize,
+        safePage * pageSize,
     );
 
     const rows = paginatedItems.map((item) => {
@@ -256,8 +257,13 @@ export function DoctorScheduleScreen() {
                         />
                         <PortalPagination
                             page={safePage}
+                            pageSize={pageSize}
                             totalItems={items.length}
                             onPageChange={setPage}
+                            onPageSizeChange={(value) => {
+                                setPageSize(value);
+                                setPage(1);
+                            }}
                             alwaysVisible
                         />
                     </>

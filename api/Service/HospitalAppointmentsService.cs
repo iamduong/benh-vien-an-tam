@@ -25,7 +25,6 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
         if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Read, cancellationToken, "lich-hen-chi-nhanh")) return Forbid();
         if ((from.HasValue && to.HasValue && from > to) || type is not (null or "hospital" or "doctor" or "medical-service" or "walk-in"))
             return BadRequest(new { message = "Bộ lọc lịch hẹn không hợp lệ." });
-        var canCreate = await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Create, cancellationToken, "lich-hen-chi-nhanh");
         var canUpdate = await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Update, cancellationToken, "lich-hen-chi-nhanh");
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -72,7 +71,6 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
         {
             message = "Fetched successfully",
             data = items.Skip((page - 1) * pageSize).Take(pageSize),
-            canCreate,
             canUpdate,
             pagination = new
             {
@@ -87,59 +85,6 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
     private static DateTime ToVietnamDayStartUtc(DateOnly date) =>
         new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).UtcDateTime;
 
-    public async Task<IActionResult> CreateAppointment(
-        Guid hospitalUuid,
-        CreateBranchAppointmentRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        if (!Enum.IsDefined(request.Gender))
-            return BadRequest(new { message = "Appointment details are invalid", error = "INVALID_APPOINTMENT_REQUEST" });
-        if (request.AppointmentDate == default)
-            return BadRequest(new { message = "Appointment date is required", error = "INVALID_APPOINTMENT_REQUEST" });
-        if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Create, cancellationToken, "lich-hen-chi-nhanh")) return Forbid();
-
-        var hospitalExists = await dbContext.Hospitals.AnyAsync(
-            item => item.Uuid == hospitalUuid && item.DeletedAt == null,
-            cancellationToken);
-        if (!hospitalExists)
-            return NotFound(new { message = "Hospital not found", error = "Resource does not exist" });
-
-        var timeSlot = await ResolveTimeSlot(hospitalUuid, request.AppointmentDate.ToUniversalTime(), cancellationToken);
-        if (!timeSlot.HasValue)
-            return BadRequest(new { message = "Giờ hẹn nằm ngoài giờ nhận khám của chi nhánh.", error = "OUTSIDE_BOOKING_HOURS" });
-
-        var uuid = Guid.NewGuid();
-        var now = DateTime.UtcNow;
-        var appointment = new Appointment
-        {
-            Uuid = uuid,
-            PatientName = request.PatientName.Trim(),
-            PatientPhone = request.PatientPhone?.Trim() ?? string.Empty,
-            Gender = request.Gender,
-            MedicalCode = $"APT-{request.AppointmentDate:yyyyMMdd}-{uuid.ToString("N")[..8].ToUpperInvariant()}",
-            Note = request.Note.Trim(),
-            AppointmentDate = request.AppointmentDate.ToUniversalTime(),
-            TimeSlot = timeSlot,
-            Status = AppointmentStatus.Pending,
-            PatientUuid = null,
-            HospitalUuid = hospitalUuid,
-            DoctorUuid = null,
-            RoomUuid = null,
-            TotalPrice = 0,
-            IsPaid = false,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
-        dbContext.Appointments.Add(appointment);
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        return StatusCode(StatusCodes.Status201Created, new
-        {
-            message = "Appointment created successfully",
-            data = await ToResponse(appointment, cancellationToken)
-        });
-    }
-
     public async Task<IActionResult> UpdateStatus(
         Guid hospitalUuid,
         Guid appointmentUuid,
@@ -147,43 +92,22 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
         CancellationToken cancellationToken = default)
     {
         if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Update, cancellationToken, "lich-hen-chi-nhanh")) return Forbid();
-        if (request.Status is not (AppointmentStatus.Approved or AppointmentStatus.Unconfirmed))
+        if (request.Status is not (AppointmentStatus.Approved or AppointmentStatus.Unconfirmed or AppointmentStatus.Cancelled))
             return BadRequest(new { message = "Requested appointment status is not supported" });
         var appointment = await FindAppointment(hospitalUuid, appointmentUuid, cancellationToken);
         if (appointment is null)
             return NotFound(new { message = "Appointment not found", error = "Resource does not exist" });
-        if (appointment.Status != AppointmentStatus.Pending)
+        var canCancel = request.Status == AppointmentStatus.Cancelled &&
+            appointment.Status is AppointmentStatus.Pending or AppointmentStatus.Approved;
+        var canModerate = request.Status is AppointmentStatus.Approved or AppointmentStatus.Unconfirmed &&
+            appointment.Status == AppointmentStatus.Pending;
+        if (!canCancel && !canModerate)
             return Conflict(new { message = "Appointment status transition is not allowed", error = "INVALID_APPOINTMENT_STATE" });
 
         appointment.Status = request.Status;
         appointment.UpdatedAt = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
         return Ok(new { message = "Updated successfully", data = await ToResponse(appointment, cancellationToken) });
-    }
-
-    private async Task<Guid?> ResolveTimeSlot(
-        Guid hospitalUuid,
-        DateTime appointmentAt,
-        CancellationToken cancellationToken)
-    {
-        var local = TimeZoneInfo.ConvertTimeFromUtc(
-            DateTime.SpecifyKind(appointmentAt, DateTimeKind.Utc), GetVietnamTimeZone());
-        var localTime = TimeOnly.FromDateTime(local);
-        return await (
-            from working in dbContext.TimeWorkings.AsNoTracking()
-            join hospitalWorking in dbContext.HospitalWorkings.AsNoTracking()
-                on working.Uuid equals hospitalWorking.WorkingUuid
-            where hospitalWorking.HospitalUuid == hospitalUuid && working.DeletedAt == null &&
-                working.Status == BaseStatus.Active && working.DayOfWeek == (int)local.DayOfWeek &&
-                working.StartTime <= localTime && working.EndTime > localTime
-            orderby working.StartTime
-            select (Guid?)working.Uuid).FirstOrDefaultAsync(cancellationToken);
-    }
-
-    private static TimeZoneInfo GetVietnamTimeZone()
-    {
-        try { return TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh"); }
-        catch (TimeZoneNotFoundException) { return TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time"); }
     }
 
     private async Task<Appointment?> FindAppointment(
@@ -270,6 +194,7 @@ public sealed class HospitalAppointmentsService(DBContext dbContext) : Controlle
             RoomName = room?.Name,
             DoctorNote = appointment.DoctorNote,
             TotalPrice = appointment.TotalPrice,
+            PaidAmount = appointment.PaidAmount,
             IsPaid = appointment.IsPaid,
             IsWalkIn = appointment.PatientUuid == null,
             CreatedAt = appointment.CreatedAt,

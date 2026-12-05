@@ -1,6 +1,6 @@
-using api.Contract.Hospital;
 using api.Model;
 using api.Model.Enum;
+using api.Contract.Hospital;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,11 +32,6 @@ public sealed class HospitalAppointmentsController(HospitalAppointmentsService s
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 100,
         CancellationToken cancellationToken = default) => await Service.GetAppointments(hospitalUuid, from, to, status, search, type, page, pageSize, cancellationToken);
-    [HttpPost]
-    public async Task<IActionResult> CreateAppointment(
-        Guid hospitalUuid,
-        CreateBranchAppointmentRequest request,
-        CancellationToken cancellationToken = default) => await Service.CreateAppointment(hospitalUuid, request, cancellationToken);
     [HttpPut("{appointmentUuid:guid}/status")]
     public async Task<IActionResult> UpdateStatus(
         Guid hospitalUuid,

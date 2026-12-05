@@ -22,6 +22,7 @@ export function ProviderManagementScreen() {
   const [visibility, setVisibility] = useState("current");
   const [appliedFilters, setAppliedFilters] = useState<ProviderFilters>(initialFilters);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
   const [draft, setDraft] = useState<ProviderDraft | null>(null);
   const [message, setMessage] = useState("");
 
@@ -34,9 +35,9 @@ export function ProviderManagementScreen() {
       (appliedFilters.status === "all" || item.status === appliedFilters.status) &&
       (appliedFilters.visibility === "all" || (appliedFilters.visibility === "deleted" ? deleted : !deleted));
   });
-  const totalPages = Math.max(1, Math.ceil(filtered.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paginated = filtered.slice((safePage - 1) * INTERNAL_PAGE_SIZE, safePage * INTERNAL_PAGE_SIZE);
+  const paginated = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!draft) return;
@@ -83,7 +84,7 @@ export function ProviderManagementScreen() {
           <Button type="submit" className="h-10">Lọc</Button>
         </div>
       </form>
-      {rows.length ? <><PortalTable caption="Nhà cung cấp" columns={["Nhà cung cấp", "Địa chỉ", "Trạng thái", "Bản ghi", "Cập nhật", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} totalItems={filtered.length} onPageChange={setPage} alwaysVisible /></> : <Empty />}
+      {rows.length ? <><PortalTable caption="Nhà cung cấp" columns={["Nhà cung cấp", "Địa chỉ", "Trạng thái", "Bản ghi", "Cập nhật", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} pageSize={pageSize} totalItems={filtered.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} alwaysVisible /></> : <Empty />}
     </PortalSection>
   </div>;
 }

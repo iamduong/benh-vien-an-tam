@@ -38,6 +38,7 @@ export function TimeWorkingCatalogScreen() {
   const [visibilityDraft, setVisibilityDraft] = useState<TimeWorkingVisibility>(defaultVisibility);
   const [visibility, setVisibility] = useState<TimeWorkingVisibility>(defaultVisibility);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,11 +73,11 @@ export function TimeWorkingCatalogScreen() {
       : working.deletedAt.getTime() === 0,
   );
 
-  const totalPages = Math.max(1, Math.ceil(filteredWorkings.length / INTERNAL_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredWorkings.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginatedAccounts = filteredWorkings.slice(
-    (safePage - 1) * INTERNAL_PAGE_SIZE,
-    safePage * INTERNAL_PAGE_SIZE,
+    (safePage - 1) * pageSize,
+    safePage * pageSize,
   );
 
   async function saveWorking(value: ScheduleFormValue) {
@@ -248,7 +249,7 @@ export function TimeWorkingCatalogScreen() {
           columns={["Ngày", "Bắt đầu", "Kết thúc", "Trạng thái", "Thao tác"]}
           rows={rows}
         />
-        <PortalPagination page={safePage} totalItems={filteredWorkings.length} onPageChange={setPage} />
+        <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredWorkings.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} />
       </PortalSection>
       <ScheduleForm
         key={editing?.uuid ?? "create-time-working"}
@@ -348,6 +349,7 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
   const [draftDay, setDraftDay] = useState("all");
   const [filterDay, setFilterDay] = useState("all");
   const [workingPage, setWorkingPage] = useState(1);
+  const [workingPageSize, setWorkingPageSize] = useState(INTERNAL_PAGE_SIZE);
   const [data, setData] = useState<HospitalWorkingData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -406,8 +408,8 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
   const filteredWorkings = (data?.assignedWorkings ?? []).filter((item) =>
     filterDay === "all" || String(item.dayOfWeek) === filterDay,
   );
-  const safeWorkingPage = Math.min(workingPage, Math.max(1, Math.ceil(filteredWorkings.length / INTERNAL_PAGE_SIZE)));
-  const rows = filteredWorkings.slice((safeWorkingPage - 1) * INTERNAL_PAGE_SIZE, safeWorkingPage * INTERNAL_PAGE_SIZE).map((item) => [
+  const safeWorkingPage = Math.min(workingPage, Math.max(1, Math.ceil(filteredWorkings.length / workingPageSize)));
+  const rows = filteredWorkings.slice((safeWorkingPage - 1) * workingPageSize, safeWorkingPage * workingPageSize).map((item) => [
     dayNames[item.dayOfWeek],
     `${item.startTime.slice(0, 5)} - ${item.endTime.slice(0, 5)}`,
     <StatusPill key={`${item.uuid}-status`} tone="green">Đang áp dụng</StatusPill>,
@@ -449,7 +451,7 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
           }}>Đặt lại</Button>
         </form>
         {rows.length ? <PortalTable caption="Giờ làm việc bệnh viện" columns={["Ngày", "Khung giờ", "Trạng thái", ""]} rows={rows} /> : <EmptyState message="Không có khung giờ phù hợp." />}
-        <PortalPagination page={safeWorkingPage} totalItems={filteredWorkings.length} onPageChange={setWorkingPage} alwaysVisible />
+        <PortalPagination page={safeWorkingPage} pageSize={workingPageSize} totalItems={filteredWorkings.length} onPageChange={setWorkingPage} onPageSizeChange={(value) => { setWorkingPageSize(value); setWorkingPage(1); }} alwaysVisible />
       </PortalSection>
     </div>
   );

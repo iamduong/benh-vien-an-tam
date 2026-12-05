@@ -20,8 +20,6 @@ public sealed class CreateMedicalServiceRequest
 
     public string DetailService { get; init; } = string.Empty;
 
-    public string WorkingHour { get; init; } = string.Empty;
-
     public bool IsInsured { get; init; }
 
     public int InsuranceCap { get; init; }

@@ -25,12 +25,14 @@ export function LoginForm({ returnUrl, registered }: LoginFormProps) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showRegistered, setShowRegistered] = useState(registered);
   const [errors, setErrors] = useState<AuthFieldErrors>({});
   const [serverError, setServerError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setShowRegistered(false);
     const credentials = {
       phone: normalizePhone(phone),
       password: password,
@@ -78,7 +80,7 @@ export function LoginForm({ returnUrl, registered }: LoginFormProps) {
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-5">
-      {registered ? (
+      {showRegistered ? (
         <div
           role="status"
           className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-foreground"

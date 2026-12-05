@@ -9,7 +9,6 @@ export type AdminMedicalServiceItem = {
   price: number;
   description: string;
   detailService: string;
-  workingHour: string;
   status: BaseStatus;
   isInsured: boolean;
   insuranceCap: number;
