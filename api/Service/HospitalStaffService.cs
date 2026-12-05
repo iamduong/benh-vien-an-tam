@@ -14,6 +14,8 @@ public sealed class HospitalStaffService(
     DBContext dbContext,
     PasswordHasher passwordHasher) : ControllerBase
 {
+    private const string StaffPermissionSlug = "nhan-su";
+
     public async Task<IActionResult> GetStaff(
         Guid hospitalUuid,
         string? search = null,
@@ -23,6 +25,9 @@ public sealed class HospitalStaffService(
         int pageSize = 100,
         CancellationToken cancellationToken = default)
     {
+        if (!await CanManageStaff(hospitalUuid, PermissionAction.Read, cancellationToken))
+            return Forbid();
+
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
@@ -126,6 +131,9 @@ public sealed class HospitalStaffService(
         CreateHospitalStaffRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!await CanManageStaff(hospitalUuid, PermissionAction.Create, cancellationToken))
+            return Forbid();
+
         var hospital = await dbContext.Hospitals
             .FirstOrDefaultAsync(item =>
                 item.Uuid == hospitalUuid && item.DeletedAt == null,
@@ -222,6 +230,9 @@ public sealed class HospitalStaffService(
         UpdateHospitalStaffStatusRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!await CanManageStaff(hospitalUuid, PermissionAction.Update, cancellationToken))
+            return Forbid();
+
         if (!Enum.IsDefined(request.Status))
             return BadRequest(new { message = "Account status is invalid" });
 
@@ -233,6 +244,32 @@ public sealed class HospitalStaffService(
         account.UpdatedAt = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
         return Ok(new { message = "Updated successfully", data = new { accountUuid, status = account.Status, updatedAt = account.UpdatedAt } });
+    }
+
+    private Task<bool> CanManageStaff(
+        Guid hospitalUuid,
+        PermissionAction action,
+        CancellationToken cancellationToken)
+    {
+        var accountUuid = User.GetAccountUuid();
+        if (!accountUuid.HasValue)
+            return Task.FromResult(false);
+
+        return (
+            from account in dbContext.Accounts
+            join role in dbContext.Roles on account.RoleUuid equals (Guid?)role.Uuid
+            join rolePermission in dbContext.RolePermissions on (Guid?)role.Uuid equals rolePermission.RoleUuid
+            join permission in dbContext.Permissions on rolePermission.PermissionUuid equals (Guid?)permission.Uuid
+            where account.Uuid == accountUuid.Value &&
+                  account.HospitalUuid == hospitalUuid &&
+                  account.Status == BaseStatus.Active &&
+                  account.DeletedAt == null &&
+                  role.Scope == AccessScope.Hospital &&
+                  role.Status == BaseStatus.Active &&
+                  role.DeletedAt == null &&
+                  permission.Slug == StaffPermissionSlug &&
+                  rolePermission.Action == action
+            select account.Uuid).AnyAsync(cancellationToken);
     }
 
     private async Task<Account?> FindStaffAccount(
