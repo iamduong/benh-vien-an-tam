@@ -12,6 +12,8 @@ import {
 import Link from "next/link";
 import { isAxiosError } from "axios";
 import { useCallback, useEffect, useState, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useToast } from "@/components/toast/toast-context";
 import {
     DetailGrid,
     DetailItem,
@@ -81,6 +83,9 @@ const prescriptionStatusLabelMap: Record<string, string> = {
 };
 
 export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
+    const [isSavingPrescription, setIsSavingPrescription] = useState(false);
+    const router = useRouter();
+    const { success, error: showError } = useToast();
     const [state, setState] = useState<DetailState>({ status: "loading" });
     const [selectedService, setSelectedService] = useState("");
     const [serviceError, setServiceError] = useState("");
@@ -117,7 +122,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
     useEffect(() => {
         const timer = setTimeout(() => {
             setDebouncedMedicineSearch(medicineSearch);
-        }, 1200);
+        }, 500);
         return () => clearTimeout(timer);
     }, [medicineSearch]);
 
@@ -188,12 +193,12 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
 
     if (state.status === "error") {
         return (
-            <div className= "space-y-4 border bg-white p-8 text-center" >
-            <p className="text-sm text-destructive" > { state.message } </p>
-                < Link href = "/noi-bo/trang-tong/lich-kham" className = { buttonVariants({ variant: "outline" }) } >
+            <div className="space-y-4 border bg-white p-8 text-center" >
+                <p className="text-sm text-destructive" > {state.message} </p>
+                < Link href="/noi-bo/trang-tong/lich-kham" className={buttonVariants({ variant: "outline" })} >
                     <ArrowLeft aria-hidden="true" /> Quay lại lịch khám
-                        </Link>
-                        </div>
+                </Link>
+            </div>
         );
     }
 
@@ -257,7 +262,9 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
     }
 
     async function handleSavePrescription() {
+        if (isSavingPrescription) return;
         try {
+            setIsSavingPrescription(true);
             await prescriptionService.savePrescription(
                 item.uuid,
                 prescriptionNote,
@@ -270,10 +277,21 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                     note: p.note,
                 }))
             );
-            alert("Lưu đơn thuốc thành công!");
-            loadDetail();
+            // Hiển thị thông báo thành công
+            success(
+                "Lưu đơn thuốc thành công",
+                "Đơn thuốc đã được lưu. Đang chuyển đến danh sách đơn thuốc."
+            );
+
+            // Chuyển đến trang danh sách đơn thuốc
+            router.push("/noi-bo/trang-tong/don-thuoc-bac-si");
         } catch (error: unknown) {
-            alert(getRequestError(error, "Lưu đơn thuốc thất bại."));
+            showError(
+                "Lưu đơn thuốc thất bại",
+                getRequestError(error, "Vui lòng thử lại.")
+            );
+        } finally {
+            setIsSavingPrescription(false);
         }
     }
 
@@ -290,379 +308,380 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
     }
 
     return (
-        <div className= "space-y-6 max-w-5xl mx-auto" >
-        <Link
+        <div className="space-y-6 max-w-5xl mx-auto" >
+            <Link
                 href="/noi-bo/trang-tong/lich-kham"
-    className = { cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")
-}
+                className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")
+                }
             >
-    <ArrowLeft aria-hidden="true" /> Lịch khám của tôi
-        </Link>
+                <ArrowLeft aria-hidden="true" /> Lịch khám của tôi
+            </Link>
 
-        < PortalPageHeader
-eyebrow = "Chi tiết ca khám"
-title = { item.patientName }
-description = "Lịch được phân công trực tiếp cho bạn."
-actions = {
-    isCheckedIn?(
+            < PortalPageHeader
+                eyebrow="Chi tiết ca khám"
+                title={item.patientName}
+                description="Lịch được phân công trực tiếp cho bạn."
+                actions={
+                    isCheckedIn ? (
                         <>
-    <PortalAction variant="default" onClick = { handleStartAppointment } >
-        <Play className="size-4 mr-1" /> Bắt đầu ca khám
-            </PortalAction>
-            < PortalAction onClick = { handleCancelAppointment } > Hủy ca </PortalAction>
-                </>
+                            <PortalAction variant="default" onClick={handleStartAppointment} >
+                                <Play className="size-4 mr-1" /> Bắt đầu ca khám
+                            </PortalAction>
+                            < PortalAction onClick={handleCancelAppointment} > Hủy ca </PortalAction>
+                        </>
                     ) : isInProgress ? (
-    <>
-    <PortalAction onClick= { handleCancelAppointment } > Hủy ca </PortalAction>
-        < PortalAction variant = "default" onClick = { handleCompleteAppointment } >
-            <CheckCircle2 className="size-4 mr-1" /> Hoàn thành ca
-                </PortalAction>
-                </>
+                        <>
+                            <PortalAction onClick={handleCancelAppointment} > Hủy ca </PortalAction>
+                            < PortalAction variant="default" onClick={handleCompleteAppointment} >
+                                <CheckCircle2 className="size-4 mr-1" /> Hoàn thành ca
+                            </PortalAction>
+                        </>
                     ) : null
                 }
             />
 
-    < div className = "space-y-6" >
-    {/* 1. Thông tin lượt khám */ }
-        < PortalSection title = "Thông tin lượt khám" >
-            <DetailGrid>
-            <DetailItem label="Thời gian" value = {`${dateTime.time} · ${dateTime.date}`} />
-                < DetailItem label = "Phòng" value = { item.roomName } />
-                    <DetailItem
+            < div className="space-y-6" >
+                {/* 1. Thông tin lượt khám */}
+                < PortalSection title="Thông tin lượt khám" >
+                    <DetailGrid>
+                        <DetailItem label="Thời gian" value={`${dateTime.time} · ${dateTime.date}`} />
+                        < DetailItem label="Phòng" value={item.roomName} />
+                        <DetailItem
                             label="Trạng thái"
-value = {
-                                < StatusPill tone = { statusTones[item.status] ?? "blue" } >
-{ statusLabels[item.status] ?? item.status }
-    </StatusPill>
+                            value={
+                                < StatusPill tone={statusTones[item.status] ?? "blue"} >
+                                    {statusLabels[item.status] ?? item.status}
+                                </StatusPill>
                             }
                         />
-    <DetailItem label="UUID lịch" value = { item.uuid } />
-            </DetailGrid>
-            </PortalSection>
+                        <DetailItem label="UUID lịch" value={item.uuid} />
+                    </DetailGrid>
+                </PortalSection>
 
-    <PortalSection title="Thông tin bệnh nhân">
-        <DetailGrid>
-            <DetailItem label="Họ và tên" value={item.patientName} />
-            <DetailItem label="Giới tính" value={genderLabel(item.gender)} />
-            <DetailItem label="Số điện thoại" value={item.patientPhone || "Chưa cập nhật"} />
-            <DetailItem label="Ngày sinh" value={formatPatientBirthdate(item.patientBirthdate)} />
-            <DetailItem label="Ghi chú đặt lịch" value={item.note || "Không có ghi chú"} />
-        </DetailGrid>
-    </PortalSection>
+                <PortalSection title="Thông tin bệnh nhân">
+                    <DetailGrid>
+                        <DetailItem label="Họ và tên" value={item.patientName} />
+                        <DetailItem label="Giới tính" value={genderLabel(item.gender)} />
+                        <DetailItem label="Số điện thoại" value={item.patientPhone || "Chưa cập nhật"} />
+                        <DetailItem label="Ngày sinh" value={formatPatientBirthdate(item.patientBirthdate)} />
+                        <DetailItem label="Ghi chú đặt lịch" value={item.note || "Không có ghi chú"} />
+                    </DetailGrid>
+                </PortalSection>
 
-{/* 2. Dịch vụ khám được chỉ định */ }
-<PortalSection
+                {/* 2. Dịch vụ khám được chỉ định */}
+                <PortalSection
                     title="Dịch vụ khám được chỉ định"
-description = "Theo dõi kết quả X-quang, nội soi, xét nghiệm và các dịch vụ cận lâm sàng."
-    >
-    <div className="space-y-4 p-5" >
-    { isInProgress && (
-            <div className="flex flex-col gap-3 sm:flex-row" >
-                <label className="min-w-0 flex-1" >
-                    <span className="sr-only" > Chọn dịch vụ khám </span>
-                        < select
-value = { selectedService }
-onChange = {(event) => setSelectedService(event.target.value)}
-className = "h-10 w-full rounded-md border bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-    >
-    <option value="" > Chọn dịch vụ cần chỉ định </option>
-{
-    item.availableMedicalServices.map((service) => (
-        <option key= { service.uuid } value = { service.uuid } >
-        { service.name } · { formatPrice(service.price)
-}
-</option>
-                                        ))}
-</select>
-    </label>
-    < Button
-type = "button"
-onClick = { addMedicalService }
-disabled = {!selectedService || isAddingService}
+                    description="Theo dõi kết quả X-quang, nội soi, xét nghiệm và các dịch vụ cận lâm sàng."
+                >
+                    <div className="space-y-4 p-5" >
+                        {isInProgress && (
+                            <div className="flex flex-col gap-3 sm:flex-row" >
+                                <label className="min-w-0 flex-1" >
+                                    <span className="sr-only" > Chọn dịch vụ khám </span>
+                                    < select
+                                        value={selectedService}
+                                        onChange={(event) => setSelectedService(event.target.value)}
+                                        className="h-10 w-full rounded-md border bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+                                    >
+                                        <option value="" > Chọn dịch vụ cần chỉ định </option>
+                                        {
+                                            item.availableMedicalServices.map((service) => (
+                                                <option key={service.uuid} value={service.uuid} >
+                                                    {service.name} · {formatPrice(service.price)
+                                                    }
+                                                </option>
+                                            ))}
+                                    </select>
+                                </label>
+                                < Button
+                                    type="button"
+                                    onClick={addMedicalService}
+                                    disabled={!selectedService || isAddingService}
                                 >
-    <Plus aria-hidden="true" />
-    { isAddingService? "Đang thêm...": "Thêm chỉ định" }
-        </Button>
-        </div>
-                        )}
-{ serviceError ? <p className="text-sm text-destructive" > { serviceError } </p> : null }
-
-{
-    item.medicalServices.length ? (
-        <div className= "space-y-3" >
-        {
-            item.medicalServices.map((service) => (
-                <MedicalServiceResult
-                                        key= { service.uuid }
-                                        appointmentUuid = { item.uuid }
-                                        service = { service }
-                                        canEdit = { isInProgress }
-                                        onUpdate = { updateMedicalService }
-                />
-                                ))
-        }
-        </div>
-                        ) : (
-        <div className= "border border-dashed p-5 text-center text-sm text-muted-foreground" >
-        Không có dịch vụ khám được chỉ định.
+                                    <Plus aria-hidden="true" />
+                                    {isAddingService ? "Đang thêm..." : "Thêm chỉ định"}
+                                </Button>
                             </div>
-                        )
-}
-</div>
-    </PortalSection>
-
-{/* 3. Thông tin chẩn đoán */ }
-<PortalSection
-                    title="Thông tin chẩn đoán"
-description = "Ghi nhận kết luận chẩn đoán bệnh cho bệnh nhân."
-    >
-    <div className="p-5 space-y-3" >
-        <Label htmlFor="diagnosis-textarea" > Kết luận chẩn đoán của bác sĩ </Label>
-            < Textarea
-id = "diagnosis-textarea"
-rows = { 3}
-value = { diagnosisNote }
-disabled = {!isInProgress}
-onChange = {(e) => setDiagnosisNote(e.target.value)}
-placeholder = "Nhập chẩn đoán lâm sàng, triệu chứng, kết luận bệnh..."
-    />
-{ isInProgress && (
-        <div className="flex justify-end" >
-            <Button type="button" size = "sm" onClick = { handleSaveDiagnosis } >
-                <Save className="size-4 mr-1" /> Lưu chẩn đoán
-                    </Button>
-                    </div>
                         )}
-</div>
-    </PortalSection>
+                        {serviceError ? <p className="text-sm text-destructive" > {serviceError} </p> : null}
 
-{/* 4. Đơn thuốc đang kê (Hiển thị khi đã hoàn thành) */ }
-{
-    isDone && (
-        <PortalSection
-                        title="Đơn thuốc đang kê"
-    description = "Danh sách các loại thuốc đã được thêm vào đơn, kèm trạng thái và ghi chú."
-        >
-        <div className="p-5 space-y-4" >
-            <div className="flex items-center justify-between pb-2 border-b" >
-                <span className="text-xs font-semibold text-slate-500 uppercase" > Trạng thái đơn: </span>
-                    < StatusPill tone = { prescriptionStatusToneMap[prescriptionStatus]} >
-                    { prescriptionStatusLabelMap[prescriptionStatus]}
-                        </StatusPill>
-                        </div>
-
-    {
-        prescriptionItems.length === 0 ? (
-            <div className= "border border-dashed p-6 text-center text-sm text-muted-foreground" >
-            Chưa có thuốc nào trong đơn.
+                        {
+                            item.medicalServices.length ? (
+                                <div className="space-y-3" >
+                                    {
+                                        item.medicalServices.map((service) => (
+                                            <MedicalServiceResult
+                                                key={service.uuid}
+                                                appointmentUuid={item.uuid}
+                                                service={service}
+                                                canEdit={isInProgress}
+                                                onUpdate={updateMedicalService}
+                                            />
+                                        ))
+                                    }
                                 </div>
                             ) : (
-            <div className= "overflow-x-auto rounded-lg border" >
-            <table className="w-full text-left text-sm text-slate-600" >
-                <thead className="bg-slate-50 text-xs font-semibold text-slate-700 uppercase border-b" >
-                    <tr>
-                    <th className="px-4 py-3" > Tên thuốc </th>
-                        < th className = "px-3 py-3 text-center" > Số lượng </th>
-                            < th className = "px-3 py-3 text-center" > Đơn vị </th>
-                                < th className = "px-4 py-3" > Liều dùng & Cách dùng </th>
-        { prescriptionStatus === "Unpaid" && <th className="px-4 py-3 text-right" > Thao tác </th> }
-        </tr>
-            </thead>
-            < tbody className = "divide-y divide-slate-200 bg-white" >
-            {
-                prescriptionItems.map((pItem, idx) => (
-                    <tr key= { idx } className = "hover:bg-slate-50/80" >
-                    <td className="px-4 py-3 font-medium text-slate-800" > { pItem.medicineName } </td>
-                < td className = "px-3 py-3 text-center font-semibold text-slate-800" > { pItem.quantity } </td>
-                < td className = "px-3 py-3 text-center text-xs" > { pItem.unit } </td>
-                < td className = "px-4 py-3 text-xs text-slate-600" >
-                <div>{ pItem.quantityPerDose } { pItem.unit } / lần × { pItem.dosesPerDay } lần / ngày({ pItem.duration } ngày) </div>
-                < div className = "italic text-slate-500 mt-0.5" > HD: { pItem.note } </div>
-                </td>
-                                                    { prescriptionStatus === "Unpaid" && (
-                        <td className="px-4 py-3 text-right" >
-                <button
-                                                                type="button"
-                                                                onClick = {() => setPrescriptionItems((prev) => prev.filter((_, i) => i !== idx))}
-        className = "text-xs font-medium text-red-600 hover:text-red-800 hover:underline"
-            >
-            Xóa
-            </button>
-            </td>
-                                                    )
-    }
-    </tr>
-                                            ))
-}
-</tbody>
-    </table>
-    </div>
-                            )}
-
-<div className="space-y-2 pt-3 border-t" >
-    <Label htmlFor="case-prescription-note" > Ghi chú đơn thuốc </Label>
-        < Textarea
-id = "case-prescription-note"
-rows = { 3}
-value = { prescriptionNote }
-disabled = { prescriptionStatus !== "Unpaid"}
-onChange = {(e) => setPrescriptionNote(e.target.value)}
-placeholder = "Lưu ý chung cho người bệnh..."
-    />
-    </div>
-
-{
-    prescriptionStatus === "Unpaid" && (
-        <div className="flex justify-end pt-2" >
-            <PortalAction variant="default" onClick = { handleSavePrescription } >
-                <Save /> Lưu đơn thuốc
-                </PortalAction>
-                </div>
+                                <div className="border border-dashed p-5 text-center text-sm text-muted-foreground" >
+                                    Không có dịch vụ khám được chỉ định.
+                                </div>
                             )
-}
-</div>
-    </PortalSection>
-                )}
+                        }
+                    </div>
+                </PortalSection>
 
-{/* 5. Kê đơn cho ca khám (Chỉ hiện khi Đã hoàn thành và đơn chưa thanh toán) */ }
-{
-    isDone && prescriptionStatus === "Unpaid" && (
-        <PortalSection
-                        title="Kê đơn cho ca khám"
-    description = "Tìm kiếm và thêm thuốc vào danh sách đơn thuốc."
-        >
-        <div className="space-y-5 p-5" >
-            <div className="relative space-y-2" ref = { dropdownRef } >
-                <Label>Tìm kiếm thuốc </Label>
-                    < Input
-    placeholder = "Nhập tên thuốc để tìm kiếm và chọn nhanh..."
-    value = { medicineSearch }
-    onChange = {(e) => {
-        setMedicineSearch(e.target.value);
-        setShowDropdown(true);
-    }
-}
-onFocus = {() => setShowDropdown(true)}
-                                />
-{
-    showDropdown && searchedMedicines.length > 0 && (
-        <div className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-white shadow-lg" >
-        {
-            searchedMedicines.map((med) => (
-                <div
-                                                key= { med.uuid }
-                                                className = "cursor-pointer px-3 py-2.5 text-sm hover:bg-slate-100 transition-colors border-b last:border-b-0"
-                                                onClick = {() => {
-                setSelectedMedicine(med);
-                                                    setMedicineSearch(med.name);
-            setShowDropdown(false);
-        }
-}
-                                            >
-    <div className="font-medium text-slate-800" > { med.name } </div>
-        < div className = "text-xs text-muted-foreground" > Đơn vị: { String(med.unit ?? "Viên") } </div>
+                {/* 3. Thông tin chẩn đoán */}
+                <PortalSection
+                    title="Thông tin chẩn đoán"
+                    description="Ghi nhận kết luận chẩn đoán bệnh cho bệnh nhân."
+                >
+                    <div className="p-5 space-y-3" >
+                        <Label htmlFor="diagnosis-textarea" > Kết luận chẩn đoán của bác sĩ </Label>
+                        < Textarea
+                            id="diagnosis-textarea"
+                            rows={3}
+                            value={diagnosisNote}
+                            disabled={!isInProgress}
+                            onChange={(e) => setDiagnosisNote(e.target.value)}
+                            placeholder="Nhập chẩn đoán lâm sàng, triệu chứng, kết luận bệnh..."
+                        />
+                        {isInProgress && (
+                            <div className="flex justify-end" >
+                                <Button type="button" size="sm" onClick={handleSaveDiagnosis} >
+                                    <Save className="size-4 mr-1" /> Lưu chẩn đoán
+                                </Button>
+                            </div>
+                        )}
+                    </div>
+                </PortalSection>
+
+                {/* 4. Đơn thuốc đang kê (Hiển thị khi đã hoàn thành) */}
+                {
+                    isDone && (
+                        <PortalSection
+                            title="Đơn thuốc đang kê"
+                            description="Danh sách các loại thuốc đã được thêm vào đơn, kèm trạng thái và ghi chú."
+                        >
+                            <div className="p-5 space-y-4" >
+                                <div className="flex items-center justify-between pb-2 border-b" >
+                                    <span className="text-xs font-semibold text-slate-500 uppercase" > Trạng thái đơn: </span>
+                                    < StatusPill tone={prescriptionStatusToneMap[prescriptionStatus]} >
+                                        {prescriptionStatusLabelMap[prescriptionStatus]}
+                                    </StatusPill>
+                                </div>
+
+                                {
+                                    prescriptionItems.length === 0 ? (
+                                        <div className="border border-dashed p-6 text-center text-sm text-muted-foreground" >
+                                            Chưa có thuốc nào trong đơn.
+                                        </div>
+                                    ) : (
+                                        <div className="overflow-x-auto rounded-lg border" >
+                                            <table className="w-full text-left text-sm text-slate-600" >
+                                                <thead className="bg-slate-50 text-xs font-semibold text-slate-700 uppercase border-b" >
+                                                    <tr>
+                                                        <th className="px-4 py-3" > Tên thuốc </th>
+                                                        < th className="px-3 py-3 text-center" > Số lượng </th>
+                                                        < th className="px-3 py-3 text-center" > Đơn vị </th>
+                                                        < th className="px-4 py-3" > Liều dùng & Cách dùng </th>
+                                                        {prescriptionStatus === "Unpaid" && <th className="px-4 py-3 text-right" > Thao tác </th>}
+                                                    </tr>
+                                                </thead>
+                                                < tbody className="divide-y divide-slate-200 bg-white" >
+                                                    {
+                                                        prescriptionItems.map((pItem, idx) => (
+                                                            <tr key={idx} className="hover:bg-slate-50/80" >
+                                                                <td className="px-4 py-3 font-medium text-slate-800" > {pItem.medicineName} </td>
+                                                                < td className="px-3 py-3 text-center font-semibold text-slate-800" > {pItem.quantity} </td>
+                                                                < td className="px-3 py-3 text-center text-xs" > {pItem.unit} </td>
+                                                                < td className="px-4 py-3 text-xs text-slate-600" >
+                                                                    <div>{pItem.quantityPerDose} {pItem.unit} / lần × {pItem.dosesPerDay} lần / ngày({pItem.duration} ngày) </div>
+                                                                    < div className="italic text-slate-500 mt-0.5" > HD: {pItem.note} </div>
+                                                                </td>
+                                                                {prescriptionStatus === "Unpaid" && (
+                                                                    <td className="px-4 py-3 text-right" >
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setPrescriptionItems((prev) => prev.filter((_, i) => i !== idx))}
+                                                                            className="text-xs font-medium text-red-600 hover:text-red-800 hover:underline"
+                                                                        >
+                                                                            Xóa
+                                                                        </button>
+                                                                    </td>
+                                                                )
+                                                                }
+                                                            </tr>
+                                                        ))
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+
+                                <div className="space-y-2 pt-3 border-t" >
+                                    <Label htmlFor="case-prescription-note" > Ghi chú đơn thuốc </Label>
+                                    < Textarea
+                                        id="case-prescription-note"
+                                        rows={3}
+                                        value={prescriptionNote}
+                                        disabled={prescriptionStatus !== "Unpaid"}
+                                        onChange={(e) => setPrescriptionNote(e.target.value)}
+                                        placeholder="Lưu ý chung cho người bệnh..."
+                                    />
+                                </div>
+
+                                {
+                                    prescriptionStatus === "Unpaid" && (
+                                        <div className="flex justify-end pt-2" >
+                                            <PortalAction variant="default" onClick={handleSavePrescription} >
+                                                <Save /> Lưu đơn thuốc
+                                                {isSavingPrescription ? "Đang lưu..." : "Lưu đơn thuốc"}
+                                            </PortalAction>
+                                        </div>
+                                    )
+                                }
+                            </div>
+                        </PortalSection>
+                    )}
+
+                {/* 5. Kê đơn cho ca khám (Chỉ hiện khi Đã hoàn thành và đơn chưa thanh toán) */}
+                {
+                    isDone && prescriptionStatus === "Unpaid" && (
+                        <PortalSection
+                            title="Kê đơn cho ca khám"
+                            description="Tìm kiếm và thêm thuốc vào danh sách đơn thuốc."
+                        >
+                            <div className="space-y-5 p-5" >
+                                <div className="relative space-y-2" ref={dropdownRef} >
+                                    <Label>Tìm kiếm thuốc </Label>
+                                    < Input
+                                        placeholder="Nhập tên thuốc để tìm kiếm và chọn nhanh..."
+                                        value={medicineSearch}
+                                        onChange={(e) => {
+                                            setMedicineSearch(e.target.value);
+                                            setShowDropdown(true);
+                                        }
+                                        }
+                                        onFocus={() => setShowDropdown(true)}
+                                    />
+                                    {
+                                        showDropdown && searchedMedicines.length > 0 && (
+                                            <div className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-white shadow-lg" >
+                                                {
+                                                    searchedMedicines.map((med) => (
+                                                        <div
+                                                            key={med.uuid}
+                                                            className="cursor-pointer px-3 py-2.5 text-sm hover:bg-slate-100 transition-colors border-b last:border-b-0"
+                                                            onClick={() => {
+                                                                setSelectedMedicine(med);
+                                                                setMedicineSearch(med.name);
+                                                                setShowDropdown(false);
+                                                            }
+                                                            }
+                                                        >
+                                                            <div className="font-medium text-slate-800" > {med.name} </div>
+                                                            < div className="text-xs text-muted-foreground" > Đơn vị: {String(med.unit ?? "Viên")} </div>
+                                                        </div>
+                                                    ))}
+                                            </div>
+                                        )}
+                                </div>
+
+                                < div className="grid gap-4 sm:grid-cols-[1fr_7rem_7rem]" >
+                                    <div className="space-y-2" >
+                                        <Label>Tên thuốc </Label>
+                                        < Input
+                                            value={selectedMedicine?.name || ""}
+                                            readOnly
+                                            placeholder="Chọn thuốc từ thanh tìm kiếm trên"
+                                            className="bg-slate-50 text-slate-700 cursor-not-allowed"
+                                        />
+                                    </div>
+                                    < div className="space-y-2" >
+                                        <Label>Số lượng </Label>
+                                        < Input
+                                            type="number"
+                                            value={quantity}
+                                            onChange={(e) => setQuantity(e.target.value)}
+                                        />
+                                    </div>
+                                    < div className="space-y-2" >
+                                        <Label>Đơn vị </Label>
+                                        < Input
+                                            value={selectedMedicine ? String(selectedMedicine.unit ?? "Viên") : ""}
+                                            readOnly
+                                            placeholder="—"
+                                            className="bg-slate-50 text-slate-700 cursor-not-allowed"
+                                        />
+                                    </div>
+                                </div>
+
+                                < div className="grid gap-4 sm:grid-cols-3" >
+                                    <div className="space-y-2" >
+                                        <Label>Mỗi lần </Label>
+                                        < Input
+                                            type="number"
+                                            value={quantityPerDose}
+                                            onChange={(e) => setQuantityPerDose(e.target.value)}
+                                        />
+                                    </div>
+                                    < div className="space-y-2" >
+                                        <Label>Lần / ngày </Label>
+                                        < Input
+                                            type="number"
+                                            value={dosesPerDay}
+                                            onChange={(e) => setDosesPerDay(e.target.value)}
+                                        />
+                                    </div>
+                                    < div className="space-y-2" >
+                                        <Label>Số ngày </Label>
+                                        < Input
+                                            type="number"
+                                            value={duration}
+                                            onChange={(e) => setDuration(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+
+                                < div className="space-y-2" >
+                                    <Label htmlFor="case-medicine-note" > Hướng dẫn sử dụng </Label>
+                                    < Input
+                                        id="case-medicine-note"
+                                        value={usageNote}
+                                        onChange={(e) => setUsageNote(e.target.value)}
+                                        placeholder="Uống sau ăn sáng và tối"
+                                    />
+                                </div>
+
+                                < button
+                                    type="button"
+                                    disabled={!selectedMedicine}
+                                    onClick={() => {
+                                        if (!selectedMedicine) return;
+                                        setPrescriptionItems((prev) => [
+                                            ...prev,
+                                            {
+                                                medicineUuid: selectedMedicine.uuid,
+                                                medicineName: selectedMedicine.name,
+                                                unit: String(selectedMedicine.unit ?? "Viên"),
+                                                quantity: Number(quantity) || 1,
+                                                quantityPerDose: Number(quantityPerDose) || 1,
+                                                dosesPerDay: Number(dosesPerDay) || 1,
+                                                duration: Number(duration) || 1,
+                                                note: usageNote,
+                                            },
+                                        ]);
+                                        setSelectedMedicine(null);
+                                        setMedicineSearch("");
+                                    }}
+                                    className="flex w-full items-center justify-center gap-2 border border-dashed border-primary/40 bg-secondary/50 py-3 text-sm font-semibold text-primary hover:bg-secondary disabled:opacity-50 transition-colors"
+                                >
+                                    <FilePlus2 className="size-4" /> Thêm thuốc vào đơn
+                                </button>
+                            </div>
+                        </PortalSection>
+                    )}
             </div>
-                                        ))}
-</div>
-                                )}
-</div>
-
-    < div className = "grid gap-4 sm:grid-cols-[1fr_7rem_7rem]" >
-        <div className="space-y-2" >
-            <Label>Tên thuốc </Label>
-                < Input
-value = { selectedMedicine?.name || ""}
-readOnly
-placeholder = "Chọn thuốc từ thanh tìm kiếm trên"
-className = "bg-slate-50 text-slate-700 cursor-not-allowed"
-    />
-    </div>
-    < div className = "space-y-2" >
-        <Label>Số lượng </Label>
-            < Input
-type = "number"
-value = { quantity }
-onChange = {(e) => setQuantity(e.target.value)}
-                                    />
-    </div>
-    < div className = "space-y-2" >
-        <Label>Đơn vị </Label>
-            < Input
-value = { selectedMedicine? String(selectedMedicine.unit ?? "Viên") : ""}
-readOnly
-placeholder = "—"
-className = "bg-slate-50 text-slate-700 cursor-not-allowed"
-    />
-    </div>
-    </div>
-
-    < div className = "grid gap-4 sm:grid-cols-3" >
-        <div className="space-y-2" >
-            <Label>Mỗi lần </Label>
-                < Input
-type = "number"
-value = { quantityPerDose }
-onChange = {(e) => setQuantityPerDose(e.target.value)}
-                                    />
-    </div>
-    < div className = "space-y-2" >
-        <Label>Lần / ngày </Label>
-        < Input
-type = "number"
-value = { dosesPerDay }
-onChange = {(e) => setDosesPerDay(e.target.value)}
-                                    />
-    </div>
-    < div className = "space-y-2" >
-        <Label>Số ngày </Label>
-            < Input
-type = "number"
-value = { duration }
-onChange = {(e) => setDuration(e.target.value)}
-                                    />
-    </div>
-    </div>
-
-    < div className = "space-y-2" >
-        <Label htmlFor="case-medicine-note" > Hướng dẫn sử dụng </Label>
-            < Input
-id = "case-medicine-note"
-value = { usageNote }
-onChange = {(e) => setUsageNote(e.target.value)}
-placeholder = "Uống sau ăn sáng và tối"
-    />
-    </div>
-
-    < button
-type = "button"
-disabled = {!selectedMedicine}
-onClick = {() => {
-    if (!selectedMedicine) return;
-    setPrescriptionItems((prev) => [
-        ...prev,
-        {
-            medicineUuid: selectedMedicine.uuid,
-            medicineName: selectedMedicine.name,
-            unit: String(selectedMedicine.unit ?? "Viên"),
-            quantity: Number(quantity) || 1,
-            quantityPerDose: Number(quantityPerDose) || 1,
-            dosesPerDay: Number(dosesPerDay) || 1,
-            duration: Number(duration) || 1,
-            note: usageNote,
-        },
-    ]);
-    setSelectedMedicine(null);
-    setMedicineSearch("");
-}}
-className = "flex w-full items-center justify-center gap-2 border border-dashed border-primary/40 bg-secondary/50 py-3 text-sm font-semibold text-primary hover:bg-secondary disabled:opacity-50 transition-colors"
-    >
-    <FilePlus2 className="size-4" /> Thêm thuốc vào đơn
-        </button>
         </div>
-        </PortalSection>
-                )}
-</div>
-    </div>
     );
 }
 
@@ -706,47 +725,47 @@ function MedicalServiceResult({
     }
 
     return (
-        <article className= "border bg-[#fbfdfe] p-4" >
-        <div className="flex flex-wrap items-start justify-between gap-3" >
-            <div className="flex min-w-0 gap-3" >
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-secondary text-primary" >
-                    <FlaskConical className="size-4" />
-                        </span>
-                        < div >
-                        <h3 className="font-semibold text-[#173b57]" > { service.name } </h3>
-                            < p className = "mt-1 text-xs text-muted-foreground" > { formatPrice(service.price) } </p>
-                                </div>
-                                </div>
-                                < StatusPill tone = { isCompleted? "green": "amber" } >
-                                { isCompleted? "Đã xong": "Đang khám" }
-                                    </StatusPill>
-                                    </div>
-                                    < div className = "mt-4 space-y-2" >
-                                        <Label htmlFor={ `service-result-${service.uuid}` }> Kết quả dịch vụ </Label>
-                                            < Textarea
-    id = {`service-result-${service.uuid}`
-}
-rows = { 3}
-value = { description }
-disabled = {!canEdit || isCompleted || isSaving}
-onChange = {(event) => setDescription(event.target.value)}
-placeholder = "Nhập mô tả kết quả X-quang, nội soi, xét nghiệm..."
-    />
-    </div>
-{ error ? <p className="mt-2 text-sm text-destructive" > { error } </p> : null }
-{
-    canEdit && !isCompleted ? (
-        <div className= "mt-3 flex flex-wrap justify-end gap-2" >
-        <Button type="button" size = "sm" variant = "outline" disabled = { isSaving } onClick = {() => save("InProgress")
-}>
-    <Save /> Lưu kết quả
-    </Button>
-    < Button type = "button" size = "sm" disabled = { isSaving } onClick = {() => save("Completed")}>
-        <CheckCircle2 /> Hoàn tất dịch vụ
-        </Button>
-        </div>
-            ) : null}
-</article>
+        <article className="border bg-[#fbfdfe] p-4" >
+            <div className="flex flex-wrap items-start justify-between gap-3" >
+                <div className="flex min-w-0 gap-3" >
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-secondary text-primary" >
+                        <FlaskConical className="size-4" />
+                    </span>
+                    < div >
+                        <h3 className="font-semibold text-[#173b57]" > {service.name} </h3>
+                        < p className="mt-1 text-xs text-muted-foreground" > {formatPrice(service.price)} </p>
+                    </div>
+                </div>
+                < StatusPill tone={isCompleted ? "green" : "amber"} >
+                    {isCompleted ? "Đã xong" : "Đang khám"}
+                </StatusPill>
+            </div>
+            < div className="mt-4 space-y-2" >
+                <Label htmlFor={`service-result-${service.uuid}`}> Kết quả dịch vụ </Label>
+                < Textarea
+                    id={`service-result-${service.uuid}`
+                    }
+                    rows={3}
+                    value={description}
+                    disabled={!canEdit || isCompleted || isSaving}
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Nhập mô tả kết quả X-quang, nội soi, xét nghiệm..."
+                />
+            </div>
+            {error ? <p className="mt-2 text-sm text-destructive" > {error} </p> : null}
+            {
+                canEdit && !isCompleted ? (
+                    <div className="mt-3 flex flex-wrap justify-end gap-2" >
+                        <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => save("InProgress")
+                        }>
+                            <Save /> Lưu kết quả
+                        </Button>
+                        < Button type="button" size="sm" disabled={isSaving} onClick={() => save("Completed")}>
+                            <CheckCircle2 /> Hoàn tất dịch vụ
+                        </Button>
+                    </div>
+                ) : null}
+        </article>
     );
 }
 

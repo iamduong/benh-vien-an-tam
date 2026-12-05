@@ -8,15 +8,17 @@ public class PagedResponse<T>
     public int TotalItems { get; set; }
     public int Page { get; set; }
     public int PageSize { get; set; }
+    public int TotalPages => PageSize > 0 ? (int)Math.Ceiling((double)TotalItems / PageSize) : 1;
 }
 
 public class PrescriptionQuery
 {
     public string? Search { get; set; }
-    public DateTime? Date { get; set; }
+    public DateOnly? FromDate { get; set; }
+    public DateOnly? ToDate { get; set; }
     public PrescriptionStatus? Status { get; set; }
     public int Page { get; set; } = 1;
-    public int PageSize { get; set; } = 20;
+    public int PageSize { get; set; } = 10;
 }
 
 public class PrescriptionMetricsResponse
@@ -34,6 +36,7 @@ public class PrescriptionListResponse
     public string RxCode { get; set; } = null!;
     public string PatientName { get; set; } = null!;
     public string PatientMedicalCode { get; set; } = null!;
+    public string? InsuranceCode { get; set; }
     public DateTime CreatedAt { get; set; }
     public int MedicineCount { get; set; }
     public int TotalAmount { get; set; }
@@ -49,12 +52,26 @@ public class PrescriptionDetailResponse
     public string Note { get; set; } = null!;
 
     public PatientInfo Patient { get; set; } = null!;
+    public PrescriptionAppointmentInfoResponse? Appointment { get; set; }
     public List<PrescriptionDetailItemResponse> Details { get; set; } = new();
+}
+
+public class PrescriptionAppointmentInfoResponse
+{
+    public Guid Uuid { get; set; }
+    public string? Code { get; set; }
+    public string? Type { get; set; }
+    public string? Time { get; set; }
+    public string? RoomName { get; set; }
+    public string DoctorNote { get; set; } = string.Empty;
 }
 
 public class PatientInfo
 {
+    public Guid Uuid { get; set; }
+    public string PatientCode { get; set; } = string.Empty;
     public string MedicalCode { get; set; } = null!;
+    public string? InsuranceCode { get; set; }
     public string Name { get; set; } = null!;
     public string Gender { get; set; } = null!;
     public string Birthdate { get; set; } = null!; // Trả về dạng chuỗi định dạng sẵn

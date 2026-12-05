@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using api.Contract;
 using api.Contract.Prescription;
 using api.Service;
 using Microsoft.AspNetCore.Authorization;
@@ -18,51 +19,83 @@ public class PrescriptionsController : ControllerBase
         _prescriptionService = prescriptionService;
     }
 
-    private Guid GetDoctorUuid()
+    private async Task<Guid?> GetDoctorUuidAsync(CancellationToken cancellationToken)
     {
-        // Điều chỉnh lại theo cấu trúc lưu claim Id của hệ thống bạn
-        var claim = User.FindFirst(ClaimTypes.NameIdentifier) ?? User.FindFirst("uuid") ?? User.FindFirst("doctorUuid");
-        return claim != null ? Guid.Parse(claim.Value) : Guid.Empty;
+        var doctorClaim = User.FindFirst("doctorUuid")?.Value;
+        if (Guid.TryParse(doctorClaim, out var explicitDoctorUuid))
+        {
+            return explicitDoctorUuid;
+        }
+
+        var accountClaim = User.FindFirst("uuid")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(accountClaim, out var accountUuid))
+        {
+            return null;
+        }
+
+        return await _prescriptionService.ResolveDoctorProfileUuidAsync(accountUuid, cancellationToken);
     }
 
     [HttpGet("metrics")]
-    public async Task<IActionResult> GetMetrics([FromQuery] DateTime? date)
+    public async Task<IActionResult> GetMetrics([FromQuery] DateTime? date, CancellationToken cancellationToken)
     {
-        var doctorUuid = GetDoctorUuid();
-        var metrics = await _prescriptionService.GetMetricsAsync(doctorUuid, date ?? DateTime.UtcNow);
-        return Ok(metrics);
+        var doctorUuid = await GetDoctorUuidAsync(cancellationToken);
+        if (!doctorUuid.HasValue)
+        {
+            return ApiResponse<PrescriptionMetricsResponse>.Unauthorized("Không tìm thấy hồ sơ bác sĩ hợp lệ.");
+        }
+
+        var metrics = await _prescriptionService.GetMetricsAsync(doctorUuid.Value, date, cancellationToken);
+        return ApiResponse<PrescriptionMetricsResponse>.RequestSuccess(metrics, "Lấy thống kê đơn thuốc thành công.");
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetList([FromQuery] PrescriptionQuery query)
+    public async Task<IActionResult> GetList([FromQuery] PrescriptionQuery query, CancellationToken cancellationToken)
     {
-        var doctorUuid = GetDoctorUuid();
-        var result = await _prescriptionService.GetListAsync(doctorUuid, query);
-        return Ok(result);
+        if (query.FromDate.HasValue && query.ToDate.HasValue && query.FromDate.Value > query.ToDate.Value)
+        {
+            return ApiResponse<PagedResponse<PrescriptionListResponse>>.BadRequest(
+                null,
+                "Từ ngày không được lớn hơn đến ngày.");
+        }
+
+        var doctorUuid = await GetDoctorUuidAsync(cancellationToken);
+        if (!doctorUuid.HasValue)
+        {
+            return ApiResponse<PagedResponse<PrescriptionListResponse>>.Unauthorized("Không tìm thấy hồ sơ bác sĩ hợp lệ.");
+        }
+
+        var result = await _prescriptionService.GetListAsync(doctorUuid.Value, query, cancellationToken);
+        return ApiResponse<PagedResponse<PrescriptionListResponse>>.RequestSuccess(result, "Lấy danh sách đơn thuốc thành công.");
     }
 
     [HttpGet("{uuid:guid}")]
-    public async Task<IActionResult> GetDetail(Guid uuid)
+    public async Task<IActionResult> GetDetail(Guid uuid, CancellationToken cancellationToken)
     {
-        var detail = await _prescriptionService.GetDetailAsync(uuid);
+        var detail = await _prescriptionService.GetDetailAsync(uuid, cancellationToken);
         if (detail == null)
         {
-            return NotFound(new { message = "Không tìm thấy đơn thuốc." });
+            return ApiResponse<PrescriptionDetailResponse>.NotFound("Không tìm thấy đơn thuốc.");
         }
-        return Ok(detail);
+        return ApiResponse<PrescriptionDetailResponse>.RequestSuccess(detail, "Lấy chi tiết đơn thuốc thành công.");
     }
 
     [HttpPost("{uuid:guid}/cancel")]
-    public async Task<IActionResult> CancelPrescription(Guid uuid, [FromBody] CancelPrescriptionRequest request)
+    public async Task<IActionResult> CancelPrescription(Guid uuid, [FromBody] CancelPrescriptionRequest request, CancellationToken cancellationToken)
     {
-        var doctorUuid = GetDoctorUuid();
-        var isSuccess = await _prescriptionService.CancelAsync(uuid, doctorUuid, request);
+        var doctorUuid = await GetDoctorUuidAsync(cancellationToken);
+        if (!doctorUuid.HasValue)
+        {
+            return ApiResponse<bool>.Unauthorized("Không tìm thấy hồ sơ bác sĩ hợp lệ.");
+        }
+
+        var isSuccess = await _prescriptionService.CancelAsync(uuid, doctorUuid.Value, request, cancellationToken);
 
         if (!isSuccess)
         {
-            return BadRequest(new { message = "Không thể hủy đơn thuốc. Đơn không tồn tại hoặc đã được thanh toán/hủy trước đó." });
+            return ApiResponse<bool>.BadRequest(null, "Không thể hủy đơn thuốc. Đơn không tồn tại hoặc đã được thanh toán/hủy trước đó.");
         }
 
-        return Ok(new { message = "Đã hủy đơn thuốc thành công." });
+        return ApiResponse<bool>.RequestSuccess(true, "Đã hủy đơn thuốc thành công.");
     }
 }

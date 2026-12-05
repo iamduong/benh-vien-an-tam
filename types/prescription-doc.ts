@@ -12,7 +12,8 @@ export interface PrescriptionMetrics {
 // 2. Query Parameters khi tìm kiếm & lọc đơn thuốc
 export interface PrescriptionQuery {
     search?: string;
-    date?: string; // Định dạng YYYY-MM-DD
+    fromDate?: string; // Định dạng YYYY-MM-DD
+    toDate?: string;   // Định dạng YYYY-MM-DD
     status?: PrescriptionStatus | string;
     page?: number;
     pageSize?: number;
@@ -24,14 +25,26 @@ export interface PrescriptionListItem {
     rxCode: string;
     patientName: string;
     patientMedicalCode: string;
+    insuranceCode?: string | null;
     createdAt: string;
     medicineCount: number;
     totalAmount: number;
     status: PrescriptionStatus;
 }
 
-// 4. Các Sub-interfaces cho Chi tiết đơn thuốc (Modal)
+// 4. Kết quả phân trang từ API
+export interface PrescriptionPagedResult {
+    items: PrescriptionListItem[];
+    totalItems: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+}
+
+// 5. Các Sub-interfaces cho Chi tiết đơn thuốc (Modal)
 export interface PatientInfo {
+    uuid?: string;
+    patientCode?: string;
     medicalCode: string;
     insuranceCode?: string | null;
     name: string;
@@ -64,7 +77,7 @@ export interface PrescriptionDetailItem {
     note: string;
 }
 
-// 5. Chi tiết đầy đủ của 1 Đơn thuốc
+// 6. Chi tiết đầy đủ của 1 Đơn thuốc
 export interface PrescriptionDetail {
     uuid: string;
     rxCode: string;
@@ -72,11 +85,11 @@ export interface PrescriptionDetail {
     status: PrescriptionStatus;
     note: string;
     patient: PatientInfo;
-    appointment?: PrescriptionAppointmentInfo;
+    appointment?: PrescriptionAppointmentInfo | null;
     details: PrescriptionDetailItem[];
 }
 
-// 6. Payload Yêu cầu hủy đơn
+// 7. Payload Yêu cầu hủy đơn
 export interface CancelPrescriptionPayload {
     reason: string;
 }
