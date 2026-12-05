@@ -4,11 +4,12 @@ using Microsoft.EntityFrameworkCore;
 using api.Contract.Doctor;
 using api.Lib;
 using api.Model;
+using api.Model.Enum;
 
 namespace api.Service;
 
 [NonController]
-public sealed class DoctorService(DBContext dbContext) : ControllerBase
+public sealed class DoctorService(DBContext dbContext, HospitalStaffService staffService) : ControllerBase
 {
     public async Task<IActionResult> GetDoctors(
         int page = 1,
@@ -282,6 +283,14 @@ public sealed class DoctorService(DBContext dbContext) : ControllerBase
         AddDoctorDepartmentRequest request,
         CancellationToken cancellationToken = default)
     {
+        var hospitalUuid = await GetDoctorHospital(id, cancellationToken);
+        if (hospitalUuid is not Guid branchUuid ||
+            !await staffService.CanManageStaff(User, branchUuid, PermissionAction.Update, cancellationToken))
+            return Forbid();
+
+        if (await staffService.FindAssignedDepartment(branchUuid, request.DepartmentUuid, cancellationToken) is null)
+            return BadRequest(new { message = "Department is not assigned to this hospital", error = "DEPARTMENT_NOT_ASSIGNED" });
+
         var doctorDepartment = new DoctorDepartment
         {
             Uuid = Guid.NewGuid(),
@@ -310,6 +319,11 @@ public sealed class DoctorService(DBContext dbContext) : ControllerBase
         Guid departmentId,
         CancellationToken cancellationToken = default)
     {
+        var hospitalUuid = await GetDoctorHospital(id, cancellationToken);
+        if (hospitalUuid is not Guid branchUuid ||
+            !await staffService.CanManageStaff(User, branchUuid, PermissionAction.Update, cancellationToken))
+            return Forbid();
+
         var doctorDepartment = await dbContext.DoctorDepartments
             .Where(x => x.DoctorUuid == id && x.DepartmentUuid == departmentId)
             .FirstOrDefaultAsync(cancellationToken);
@@ -322,6 +336,10 @@ public sealed class DoctorService(DBContext dbContext) : ControllerBase
 
         return NoContent();
     }
+
+    private Task<Guid?> GetDoctorHospital(Guid doctorUuid, CancellationToken cancellationToken) =>
+        dbContext.DoctorProfiles.Where(item => item.Uuid == doctorUuid && item.DeletedAt == null)
+            .Select(item => item.HospitalUuid).SingleOrDefaultAsync(cancellationToken);
 
     public async Task<IActionResult> GetMySchedule(CancellationToken cancellationToken)
     {

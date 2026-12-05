@@ -33,15 +33,13 @@ const emptySummary: BranchReviewSummary = {
   medicalServices: null,
 };
 
+const emptyReviewFilters: BranchReviewQuery = { type: "all", stars: "all", status: "all", search: "" };
+
 export function HospitalReviewsScreen() {
   const [reviews, setReviews] = useState<BranchReview[]>([]);
   const [summary, setSummary] = useState(emptySummary);
-  const [filters, setFilters] = useState<BranchReviewQuery>({
-    type: "all",
-    stars: "all",
-    status: "all",
-    search: "",
-  });
+  const [draftFilters, setDraftFilters] = useState(emptyReviewFilters);
+  const [filters, setFilters] = useState(emptyReviewFilters);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -76,11 +74,11 @@ export function HospitalReviewsScreen() {
     safePage * INTERNAL_PAGE_SIZE,
   );
 
-  function updateFilters(update: (current: BranchReviewQuery) => BranchReviewQuery) {
+  function applyFilters(nextFilters: BranchReviewQuery) {
     setLoading(true);
     setLoadError(null);
     setPage(1);
-    setFilters(update);
+    setFilters({ ...nextFilters });
   }
 
   function reloadReviews() {
@@ -123,17 +121,20 @@ export function HospitalReviewsScreen() {
         <MetricCard label="Chưa hiển thị" value={String(summary.pending + summary.rejected + summary.hidden)} detail={`${summary.pending} chờ duyệt · ${summary.rejected} từ chối · ${summary.hidden} đã ẩn`} icon={<span aria-hidden="true">!</span>} tone="red" />
       </MetricGrid>
       <PortalSection title="Danh sách đánh giá" description="Chỉ dữ liệu thuộc chi nhánh của tài khoản đang đăng nhập.">
-        <div className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <form className="grid gap-3 border-b bg-[#fbfdfe] p-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => {
+          event.preventDefault();
+          applyFilters(draftFilters);
+        }}>
           <Input
             aria-label="Tìm đánh giá"
             placeholder="Tìm nội dung, người đánh giá, đối tượng"
-            value={filters.search ?? ""}
-            onChange={(event) => updateFilters((current) => ({ ...current, search: event.target.value }))}
+            value={draftFilters.search ?? ""}
+            onChange={(event) => setDraftFilters({ ...draftFilters, search: event.currentTarget.value })}
           />
           <select
             aria-label="Lọc loại đánh giá"
-            value={filters.type}
-            onChange={(event) => updateFilters((current) => ({ ...current, type: event.target.value as BranchReviewType | "all" }))}
+            value={draftFilters.type}
+            onChange={(event) => setDraftFilters({ ...draftFilters, type: event.currentTarget.value as BranchReviewType | "all" })}
             className="h-10 rounded-md border px-3 text-sm"
           >
             <option value="all">Tất cả đối tượng</option>
@@ -143,8 +144,8 @@ export function HospitalReviewsScreen() {
           </select>
           <select
             aria-label="Lọc số sao"
-            value={filters.stars}
-            onChange={(event) => updateFilters((current) => ({ ...current, stars: event.target.value === "all" ? "all" : Number(event.target.value) }))}
+            value={draftFilters.stars}
+            onChange={(event) => setDraftFilters({ ...draftFilters, stars: event.currentTarget.value === "all" ? "all" : Number(event.currentTarget.value) })}
             className="h-10 rounded-md border px-3 text-sm"
           >
             <option value="all">Tất cả số sao</option>
@@ -152,8 +153,8 @@ export function HospitalReviewsScreen() {
           </select>
           <select
             aria-label="Lọc trạng thái duyệt"
-            value={filters.status}
-            onChange={(event) => updateFilters((current) => ({ ...current, status: event.target.value as BranchReviewStatus | "all" }))}
+            value={draftFilters.status}
+            onChange={(event) => setDraftFilters({ ...draftFilters, status: event.currentTarget.value as BranchReviewStatus | "all" })}
             className="h-10 rounded-md border px-3 text-sm"
           >
             <option value="all">Tất cả trạng thái</option>
@@ -162,7 +163,14 @@ export function HospitalReviewsScreen() {
             <option value="rejected">Đã từ chối</option>
             <option value="hidden">Đã ẩn</option>
           </select>
-        </div>
+          <div className="flex gap-2 sm:col-span-2 sm:justify-end lg:col-span-4">
+            <Button type="submit" size="sm">Lọc</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => {
+              setDraftFilters(emptyReviewFilters);
+              applyFilters(emptyReviewFilters);
+            }}>Đặt lại</Button>
+          </div>
+        </form>
         {loadError ? (
           <div role="alert" className="flex items-center justify-between gap-3 p-5 text-sm text-red-700">
             <span>{loadError}</span>
@@ -205,9 +213,9 @@ export function HospitalReviewsScreen() {
                 </div>
               </article>
             ))}
-            <PortalPagination page={safePage} totalItems={reviews.length} onPageChange={setPage} />
           </div>
         )}
+        {!loading && !loadError ? <PortalPagination page={safePage} totalItems={reviews.length} onPageChange={setPage} alwaysVisible /> : null}
       </PortalSection>
     </div>
   );

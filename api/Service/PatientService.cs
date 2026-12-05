@@ -12,7 +12,7 @@ public sealed class PatientService(DBContext dbContext)
     {
         var account = await dbContext.Accounts.AsNoTracking().FirstOrDefaultAsync(item =>
             item.Uuid == accountUuid && item.DeletedAt == null && item.Status == BaseStatus.Active, cancellationToken);
-        var profile = await dbContext.PatientProfiles.AsNoTracking().FirstOrDefaultAsync(item =>
+        var profile = await dbContext.PatientAccounts().AsNoTracking().FirstOrDefaultAsync(item =>
             item.AccountUuid == accountUuid, cancellationToken);
         return account is null || profile is null ? null : new PatientProfileView(profile, account.Phone);
     }
@@ -21,7 +21,7 @@ public sealed class PatientService(DBContext dbContext)
     {
         var account = await dbContext.Accounts.FirstOrDefaultAsync(item =>
             item.Uuid == accountUuid && item.DeletedAt == null && item.Status == BaseStatus.Active, cancellationToken);
-        var profile = await dbContext.PatientProfiles.FirstOrDefaultAsync(item =>
+        var profile = await dbContext.PatientAccounts().FirstOrDefaultAsync(item =>
             item.AccountUuid == accountUuid, cancellationToken);
         if (account is null || profile is null) return PatientUpdateResult.NotFound();
 

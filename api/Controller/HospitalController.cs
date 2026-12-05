@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using api.Contract.Hospital;
+using api.Lib;
 using api.Model;
 using api.Model.Enum;
 
@@ -35,6 +36,7 @@ public sealed class HospitalController(HospitalManagementService service) : Cont
     public async Task<IActionResult> GetHospital(string slugOrId, CancellationToken cancellationToken = default) => await Service.GetHospital(slugOrId, cancellationToken);
     [HttpPost]
     [Authorize]
+    [RequirePermission("Cơ sở y tế:create")]
     public async Task<IActionResult> CreateHospital(
         CreateHospitalRequest request,
         CancellationToken cancellationToken = default) => await Service.CreateHospital(request, cancellationToken);
@@ -52,6 +54,7 @@ public sealed class HospitalController(HospitalManagementService service) : Cont
         CancellationToken cancellationToken = default) => await Service.UpdateHospitalAssignments(id, request, cancellationToken);
     [HttpDelete("{id}")]
     [Authorize]
+    [RequirePermission("Cơ sở y tế:delete")]
     public async Task<IActionResult> DeleteHospital(Guid id, CancellationToken cancellationToken = default) => await Service.DeleteHospital(id, cancellationToken);
     [HttpGet("{id}/departments")]
     [Authorize]

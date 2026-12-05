@@ -1,34 +1,77 @@
 "use client";
 
-import { useState, ReactNode, useEffect, useCallback } from "react";
+import { isAxiosError } from "axios";
+import { Activity, CheckCircle2, Clock3, Eye, Loader2, Pill, Plus, Search, ShieldCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
+    INTERNAL_PAGE_SIZE,
     MetricCard,
     MetricGrid,
-    PortalAction,
     PortalPageHeader,
+    PortalPagination,
     PortalSection,
     PortalTable,
     StatusPill,
 } from "@/components/internal/portal-ui";
-import { Activity, CheckCircle2, Clock3, Pill, Loader2 } from "lucide-react";
-import { PrescriptionDetailModal } from "./prescription-detail-modal";
+import { useToast } from "@/components/toast/toast-context";
+import { Button } from "@/components/ui/button";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { getVietnamToday } from "@/lib/booking/working-hours";
 import { prescriptionDocService } from "@/lib/services/prescription/PrescriptionDocService";
-import { useDebounce } from "@/hooks/use-debounce";
 import type {
     PrescriptionDetail,
     PrescriptionListItem,
     PrescriptionMetrics,
     PrescriptionStatus,
 } from "@/types/prescription-doc";
+import { PrescriptionDetailModal } from "./prescription-detail-modal";
 
-// Lấy ngày hôm nay định dạng YYYY-MM-DD
-const getTodayString = () => {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, "0");
-    const day = String(today.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
+type PrescriptionFilters = {
+    search: string;
+    status: string;
+    fromDate: string;
+    toDate: string;
 };
+
+function createDefaultFilters(): PrescriptionFilters {
+    const today = getVietnamToday();
+    return {
+        search: "",
+        status: "all",
+        fromDate: today,
+        toDate: today,
+    };
+}
+
+function parseFilterDate(value: string): Date | null {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const [year, month, day] = value.split("-").map(Number);
+    const parsed = new Date(year, month - 1, day);
+    if (
+        parsed.getFullYear() !== year ||
+        parsed.getMonth() !== month - 1 ||
+        parsed.getDate() !== day
+    ) {
+        return null;
+    }
+    return parsed;
+}
+
+function getRequestError(error: unknown, fallback: string): string {
+    if (isAxiosError(error) && typeof error.response?.data?.message === "string") {
+        return error.response.data.message;
+    }
+    return error instanceof Error ? error.message : fallback;
+}
 
 const statusToneMap: Record<PrescriptionStatus, "amber" | "green" | "red"> = {
     Unpaid: "amber",
@@ -43,134 +86,240 @@ const statusLabelMap: Record<PrescriptionStatus, string> = {
 };
 
 export function DoctorPrescriptionsScreen() {
-    const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
-    const [isModalOpen, setIsModalOpen] = useState(false);
+    const router = useRouter();
+    const { success, error: showError } = useToast();
 
-    // States quản lý Filter
-    const [searchTerm, setSearchTerm] = useState("");
-    const debouncedSearch = useDebounce(searchTerm, 1200); // Tự động load sau 1.2s nhập
-    const [selectedDate, setSelectedDate] = useState<string>(getTodayString);
-    const [statusFilter, setStatusFilter] = useState("Tất cả trạng thái");
+    // Filter input states (chỉ áp dụng khi nhấn nút Lọc / Đặt lại)
+    const [defaultFilters] = useState<PrescriptionFilters>(createDefaultFilters);
+    const [searchTerm, setSearchTerm] = useState(defaultFilters.search);
+    const [statusFilter, setStatusFilter] = useState(defaultFilters.status);
+    const [fromDate, setFromDate] = useState(defaultFilters.fromDate);
+    const [toDate, setToDate] = useState(defaultFilters.toDate);
+    const [filterError, setFilterError] = useState("");
+    const fromDateInputRef = useRef<HTMLInputElement>(null);
+    const toDateInputRef = useRef<HTMLInputElement>(null);
+
+    const [appliedFilters, setAppliedFilters] = useState<PrescriptionFilters>(defaultFilters);
+    const [page, setPage] = useState(1);
+    const [reloadTick, setReloadTick] = useState(0);
 
     // API States
     const [metrics, setMetrics] = useState<PrescriptionMetrics | null>(null);
     const [items, setItems] = useState<PrescriptionListItem[]>([]);
+    const [totalItems, setTotalItems] = useState(0);
     const [listLoading, setListLoading] = useState(true);
     const [listError, setListError] = useState<string | null>(null);
 
     // Detail Modal States
+    const [isModalOpen, setIsModalOpen] = useState(false);
     const [detailData, setDetailData] = useState<PrescriptionDetail | null>(null);
     const [detailLoading, setDetailLoading] = useState(false);
+    const [detailError, setDetailError] = useState<string | null>(null);
+    const detailAbortRef = useRef<AbortController | null>(null);
 
-    // Fetch Thống kê Metric
-    const fetchMetrics = useCallback(async (dateStr: string) => {
-        try {
-            const data = await prescriptionDocService.getMetrics(dateStr);
-            setMetrics(data);
-        } catch (err) {
-            console.error("Lỗi khi tải thống kê đơn thuốc:", err);
-        }
-    }, []);
+    // Dialog thông báo thêm đơn thuốc
+    const [isAddPromptOpen, setIsAddPromptOpen] = useState(false);
 
-    // Fetch Danh sách Đơn thuốc
-    const fetchList = useCallback(
-        async (search: string, dateStr: string, status: string) => {
+    const load = useCallback(
+        async (filters: PrescriptionFilters, currentPage: number, signal?: AbortSignal) => {
             setListLoading(true);
             setListError(null);
             try {
-                const res = await prescriptionDocService.getPrescriptions({
-                    search,
-                    date: dateStr,
-                    status: status !== "Tất cả trạng thái" ? status : undefined,
-                    page: 1,
-                    pageSize: 50,
-                });
-                setItems(res.Items || []);
+                const [metricsResponse, listResponse] = await Promise.all([
+                    prescriptionDocService.getMetrics(
+                        filters.toDate || filters.fromDate || undefined,
+                        signal,
+                    ),
+                    prescriptionDocService.getPrescriptions(
+                        {
+                            search: filters.search,
+                            fromDate: filters.fromDate,
+                            toDate: filters.toDate,
+                            status: filters.status !== "all" ? filters.status : undefined,
+                            page: currentPage,
+                            pageSize: INTERNAL_PAGE_SIZE,
+                        },
+                        signal,
+                    ),
+                ]);
+
+                if (signal?.aborted) return;
+
+                setMetrics(metricsResponse.data);
+                setItems(listResponse.data.items);
+                setTotalItems(listResponse.data.totalItems);
             } catch (err) {
-                console.error("Lỗi khi tải danh sách đơn thuốc:", err);
-                setListError("Không thể tải danh sách đơn thuốc. Vui lòng thử lại sau.");
+                if (signal?.aborted) return;
+                console.error("Lỗi khi tải dữ liệu đơn thuốc:", err);
+                setListError(
+                    getRequestError(err, "Không thể tải danh sách đơn thuốc. Vui lòng thử lại sau."),
+                );
             } finally {
-                setListLoading(false);
+                if (!signal?.aborted) {
+                    setListLoading(false);
+                }
             }
         },
-        []
+        [],
     );
 
-    // Tải lại toàn bộ dữ liệu
-    const reloadData = useCallback(() => {
-        fetchMetrics(selectedDate);
-        fetchList(debouncedSearch, selectedDate, statusFilter);
-    }, [fetchMetrics, fetchList, selectedDate, debouncedSearch, statusFilter]);
+    useEffect(() => {
+        const controller = new AbortController();
+        void Promise.resolve().then(() => load(appliedFilters, page, controller.signal));
+        return () => controller.abort();
+    }, [appliedFilters, load, page, reloadTick]);
 
     useEffect(() => {
-        void Promise.resolve().then(() => fetchMetrics(selectedDate));
-    }, [fetchMetrics, selectedDate]);
+        return () => {
+            detailAbortRef.current?.abort();
+        };
+    }, []);
 
-    useEffect(() => {
-        void Promise.resolve().then(() => fetchList(debouncedSearch, selectedDate, statusFilter));
-    }, [fetchList, debouncedSearch, selectedDate, statusFilter]);
+    function applyFilters(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const parsedFrom = fromDate ? parseFilterDate(fromDate) : null;
+        if (fromDateInputRef.current?.validity.badInput || (fromDate && !parsedFrom)) {
+            setFilterError("Từ ngày không hợp lệ.");
+            return;
+        }
+        const parsedTo = toDate ? parseFilterDate(toDate) : null;
+        if (toDateInputRef.current?.validity.badInput || (toDate && !parsedTo)) {
+            setFilterError("Đến ngày không hợp lệ.");
+            return;
+        }
+        if (parsedFrom && parsedTo && parsedFrom.getTime() > parsedTo.getTime()) {
+            setFilterError("Từ ngày không được lớn hơn đến ngày.");
+            return;
+        }
+
+        setFilterError("");
+        setPage(1);
+        setAppliedFilters({
+            search: searchTerm.trim(),
+            status: statusFilter,
+            fromDate,
+            toDate,
+        });
+        setReloadTick((current) => current + 1);
+    }
+
+    function resetFilters() {
+        const freshDefaults = createDefaultFilters();
+        setSearchTerm(freshDefaults.search);
+        setStatusFilter(freshDefaults.status);
+        setFromDate(freshDefaults.fromDate);
+        setToDate(freshDefaults.toDate);
+        if (fromDateInputRef.current) fromDateInputRef.current.value = freshDefaults.fromDate;
+        if (toDateInputRef.current) toDateInputRef.current.value = freshDefaults.toDate;
+        setFilterError("");
+        setAppliedFilters(freshDefaults);
+        setPage(1);
+        setReloadTick((current) => current + 1);
+    }
 
     // Mở modal & Tải dữ liệu chi tiết đơn
     const handleOpenDetail = async (uuid: string) => {
-        setSelectedUuid(uuid);
+        detailAbortRef.current?.abort();
+        const controller = new AbortController();
+        detailAbortRef.current = controller;
+
         setIsModalOpen(true);
         setDetailLoading(true);
+        setDetailError(null);
+        setDetailData(null);
         try {
-            const detail = await prescriptionDocService.getPrescriptionDetail(uuid);
-            setDetailData(detail);
+            const response = await prescriptionDocService.getPrescriptionDetail(uuid, controller.signal);
+            if (controller.signal.aborted) return;
+            setDetailData(response.data);
         } catch (err) {
+            if (controller.signal.aborted) return;
             console.error("Lỗi khi tải chi tiết đơn thuốc:", err);
+            setDetailError(
+                getRequestError(err, "Không thể tải chi tiết đơn thuốc. Vui lòng thử lại sau."),
+            );
             setDetailData(null);
         } finally {
-            setDetailLoading(false);
+            if (!controller.signal.aborted) {
+                setDetailLoading(false);
+            }
         }
     };
 
     // Xử lý Hủy đơn thuốc
     const handleCancelPrescription = async (data: PrescriptionDetail, reason: string) => {
-        await prescriptionDocService.cancelPrescription(data.uuid, { reason });
-        setIsModalOpen(false);
-        setSelectedUuid(null);
-        setDetailData(null);
-        reloadData();
+        try {
+            const response = await prescriptionDocService.cancelPrescription(data.uuid, { reason });
+            setIsModalOpen(false);
+            setDetailData(null);
+            setDetailError(null);
+            success("Hủy đơn thuốc thành công", response.message || `Đã hủy đơn ${data.rxCode}.`);
+            setReloadTick((current) => current + 1);
+        } catch (err) {
+            const message = getRequestError(err, "Không thể hủy đơn thuốc. Vui lòng thử lại.");
+            showError("Không thể hủy đơn thuốc", message);
+            throw err;
+        }
     };
 
-    // Render từng hàng trong bảng
+    const handleNavigateToSchedule = () => {
+        setIsAddPromptOpen(false);
+        router.push("/noi-bo/trang-tong/lich-kham");
+    };
+
+    const totalPages = Math.max(1, Math.ceil(totalItems / INTERNAL_PAGE_SIZE));
+    const safePage = Math.min(page, totalPages);
+
     const rows = items.map((item) => {
-        const isSelected = selectedUuid === item.uuid;
-        const cellStyle = `cursor-pointer transition-colors ${isSelected ? "bg-blue-50/80 text-primary font-medium" : "hover:bg-muted/50"
-            }`;
-
-        const renderCell = (content: ReactNode, isFirst = false) => (
-            <div
-                onClick={() => setSelectedUuid(isSelected ? null : item.uuid)}
-                className={`-mx-5 -my-4 flex items-center px-5 py-4 ${cellStyle} ${isFirst ? "font-semibold text-foreground" : ""
-                    }`}
-            >
-                {content}
-            </div>
-        );
-
         const formattedDate = item.createdAt
             ? new Date(item.createdAt).toLocaleString("vi-VN", {
                 day: "2-digit",
                 month: "2-digit",
+                year: "numeric",
                 hour: "2-digit",
                 minute: "2-digit",
             })
             : "—";
 
+        const insuranceCode = item.insuranceCode?.trim();
+
         return [
-            renderCell(item.rxCode, true),
-            renderCell(item.patientName),
-            renderCell(formattedDate),
-            renderCell(item.medicineCount.toString()),
-            renderCell(`${item.totalAmount.toLocaleString("vi-VN")} đ`),
-            renderCell(
-                <StatusPill tone={statusToneMap[item.status] || "amber"}>
-                    {statusLabelMap[item.status] || item.status}
-                </StatusPill>
+            <span key={`${item.uuid}-code`} className="font-mono font-semibold text-[#173b57]">
+                {item.rxCode}
+            </span>,
+            <span key={`${item.uuid}-patient`} className="font-medium text-foreground">
+                {item.patientName}
+            </span>,
+            insuranceCode ? (
+                <span
+                    key={`${item.uuid}-bhyt`}
+                    className="inline-flex items-center gap-1 font-mono font-medium text-blue-700"
+                >
+                    <ShieldCheck className="size-3.5 text-blue-600" aria-hidden="true" />
+                    {insuranceCode}
+                </span>
+            ) : (
+                <span key={`${item.uuid}-bhyt`} className="text-muted-foreground">
+                    Không có
+                </span>
             ),
+            <StatusPill key={`${item.uuid}-status`} tone={statusToneMap[item.status] || "amber"}>
+                {statusLabelMap[item.status] || item.status}
+            </StatusPill>,
+            formattedDate,
+            <div key={`${item.uuid}-actions`} className="flex min-w-max flex-wrap gap-1">
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5"
+                    aria-label={`Xem chi tiết ${item.rxCode}`}
+                    title="Xem chi tiết"
+                    onClick={() => void handleOpenDetail(item.uuid)}
+                >
+                    <Eye className="size-4" aria-hidden="true" />
+                    Xem chi tiết
+                </Button>
+            </div>,
         ];
     });
 
@@ -180,6 +329,12 @@ export function DoctorPrescriptionsScreen() {
                 eyebrow="Đơn do tôi kê"
                 title="Đơn thuốc"
                 description="Quản lý đơn thuốc thuộc các ca được phân công; đơn đã thanh toán chỉ được xem."
+                actions={
+                    <Button type="button" onClick={() => setIsAddPromptOpen(true)}>
+                        <Plus className="size-4" aria-hidden="true" />
+                        Thêm đơn thuốc
+                    </Button>
+                }
             />
 
             <MetricGrid>
@@ -189,7 +344,7 @@ export function DoctorPrescriptionsScreen() {
                     detail={
                         metrics?.monthlyDiffFromLastMonth !== undefined
                             ? `${metrics.monthlyDiffFromLastMonth >= 0 ? "Tăng" : "Giảm"} ${Math.abs(
-                                metrics.monthlyDiffFromLastMonth
+                                metrics.monthlyDiffFromLastMonth,
                             )} đơn so với tháng trước`
                             : "Đang tải..."
                     }
@@ -224,77 +379,126 @@ export function DoctorPrescriptionsScreen() {
                 />
             </MetricGrid>
 
-            <PortalSection title="Danh sách đơn thuốc">
-                {/* Custom Toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b p-4">
-                    <div className="flex flex-wrap items-center gap-3">
-                        {/* Ô tìm kiếm */}
-                        <input
-                            type="text"
-                            placeholder="Tìm mã đơn hoặc bệnh nhân..."
-                            className="h-9 w-64 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
+            <PortalSection
+                title="Danh sách đơn thuốc"
+                description={listLoading ? "Đang tải danh sách đơn thuốc..." : `${totalItems} đơn thuốc`}
+            >
+                <form onSubmit={applyFilters} noValidate className="space-y-3 border-b bg-[#fbfdfe] p-4">
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 xl:items-end">
+                        <label className="relative">
+                            <span className="sr-only">Tìm đơn thuốc</span>
+                            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                value={searchTerm}
+                                onChange={(event) => setSearchTerm(event.target.value)}
+                                placeholder="Tìm mã đơn hoặc bệnh nhân..."
+                                className="pl-9"
+                            />
+                        </label>
 
-                        {/* Bộ chọn ngày cụ thể (mặc định là hôm nay) */}
-                        <input
-                            type="date"
-                            className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                            value={selectedDate}
-                            onChange={(e) => setSelectedDate(e.target.value)}
-                        />
-
-                        {/* Lọc trạng thái */}
-                        <select
-                            className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        <FilterSelect
+                            label="Trạng thái"
                             value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                        >
-                            <option value="Tất cả trạng thái">Tất cả trạng thái</option>
-                            <option value="Unpaid">Chưa thanh toán</option>
-                            <option value="Paid">Đã thanh toán</option>
-                            <option value="Cancelled">Đã hủy</option>
-                        </select>
+                            onChange={setStatusFilter}
+                            options={[
+                                { value: "all", label: "Tất cả trạng thái" },
+                                { value: "Unpaid", label: "Chưa thanh toán" },
+                                { value: "Paid", label: "Đã thanh toán" },
+                                { value: "Cancelled", label: "Đã hủy" },
+                            ]}
+                        />
+
+                        <label>
+                            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                                Từ ngày
+                            </span>
+                            <Input
+                                ref={fromDateInputRef}
+                                aria-label="Từ ngày"
+                                type="date"
+                                value={fromDate}
+                                onChange={(event) => {
+                                    setFromDate(event.target.value);
+                                    if (filterError) setFilterError("");
+                                }}
+                                onInput={() => {
+                                    if (filterError) setFilterError("");
+                                }}
+                            />
+                        </label>
+
+                        <label>
+                            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                                Đến ngày
+                            </span>
+                            <Input
+                                ref={toDateInputRef}
+                                aria-label="Đến ngày"
+                                type="date"
+                                value={toDate}
+                                onChange={(event) => {
+                                    setToDate(event.target.value);
+                                    if (filterError) setFilterError("");
+                                }}
+                                onInput={() => {
+                                    if (filterError) setFilterError("");
+                                }}
+                            />
+                        </label>
                     </div>
 
-                    <div>
-                        {/* Nút Xem chi tiết xuất hiện ở góc phải khi chọn 1 hàng */}
-                        {selectedUuid && (
-                            <PortalAction
-                                variant="default"
-                                onClick={() => handleOpenDetail(selectedUuid)}
-                            >
-                                Xem chi tiết
-                            </PortalAction>
-                        )}
+                    {filterError ? (
+                        <p
+                            role="alert"
+                            className="border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                        >
+                            {filterError}
+                        </p>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Button type="button" variant="outline" className="h-10" onClick={resetFilters}>
+                            Đặt lại
+                        </Button>
+                        <Button type="submit" className="h-10">
+                            Lọc
+                        </Button>
                     </div>
-                </div>
+                </form>
 
                 {listLoading ? (
-                    <div className="flex items-center justify-center p-12 text-slate-500 space-x-2">
+                    <div className="flex items-center justify-center space-x-2 p-12 text-slate-500">
                         <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
                         <span className="text-sm">Đang tải danh sách đơn thuốc...</span>
                     </div>
                 ) : listError ? (
                     <div className="p-8 text-center text-sm text-red-600">{listError}</div>
-                ) : rows.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-slate-500">
-                        Không tìm thấy đơn thuốc nào trong ngày đã chọn.
-                    </div>
+                ) : rows.length ? (
+                    <>
+                        <PortalTable
+                            caption="Đơn thuốc của bác sĩ"
+                            columns={[
+                                "Mã đơn",
+                                "Bệnh nhân",
+                                "BHYT",
+                                "Trạng thái",
+                                "Ngày kê đơn",
+                                "Thao tác",
+                            ]}
+                            rows={rows}
+                        />
+                        <PortalPagination
+                            page={safePage}
+                            pageSize={INTERNAL_PAGE_SIZE}
+                            totalItems={totalItems}
+                            onPageChange={setPage}
+                            alwaysVisible
+                        />
+                    </>
                 ) : (
-                    <PortalTable
-                        caption="Đơn thuốc của bác sĩ"
-                        columns={[
-                            "Mã đơn",
-                            "Bệnh nhân",
-                            "Ngày kê",
-                            "Số thuốc",
-                            "Tổng tiền",
-                            "Trạng thái",
-                        ]}
-                        rows={rows}
-                    />
+                    <p className="p-10 text-center text-sm text-muted-foreground">
+                        Không tìm thấy đơn thuốc nào trong khoảng ngày đã chọn.
+                    </p>
                 )}
             </PortalSection>
 
@@ -303,12 +507,81 @@ export function DoctorPrescriptionsScreen() {
                 isOpen={isModalOpen}
                 data={detailData}
                 isLoading={detailLoading}
+                error={detailError}
                 onClose={() => {
+                    detailAbortRef.current?.abort();
                     setIsModalOpen(false);
                     setDetailData(null);
+                    setDetailError(null);
                 }}
                 onCancel={handleCancelPrescription}
+                onEdit={
+                    detailData?.appointment?.uuid
+                        ? (detail) => {
+                            setIsModalOpen(false);
+                            router.push(`/noi-bo/trang-tong/ca-kham/${detail.appointment!.uuid}`);
+                        }
+                        : undefined
+                }
+                onViewAppointment={(appointmentUuid) => {
+                    setIsModalOpen(false);
+                    router.push(`/noi-bo/trang-tong/ca-kham/${appointmentUuid}`);
+                }}
             />
+
+            {/* Thông báo chọn ca khám khi nhấn Thêm đơn thuốc */}
+            <Dialog open={isAddPromptOpen} onOpenChange={setIsAddPromptOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Thông báo</DialogTitle>
+                        <DialogDescription>
+                            Vui lòng chọn ca khám để tiến hành kê đơn thuốc.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsAddPromptOpen(false)}
+                        >
+                            Hủy
+                        </Button>
+                        <Button type="button" onClick={handleNavigateToSchedule}>
+                            OK
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
+    );
+}
+
+function FilterSelect({
+    label,
+    value,
+    options,
+    onChange,
+}: {
+    label: string;
+    value: string;
+    options: Array<{ value: string; label: string }>;
+    onChange: (value: string) => void;
+}) {
+    return (
+        <label>
+            <span className="sr-only">{label}</span>
+            <select
+                aria-label={label}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                className="h-10 w-full rounded-md border bg-white px-3 text-sm"
+            >
+                {options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
+        </label>
     );
 }

@@ -216,6 +216,7 @@ function SelectedTargetBookingFlow({ type }: { type: BookingType }) {
           hospitalUuid: hospital.uuid,
           accountUuid: session.account.uuid,
           date,
+          doctorUuid: type === "doctor" ? selectedTarget.uuid : undefined,
         },
         controller.signal,
       )
@@ -331,7 +332,7 @@ function SelectedTargetBookingFlow({ type }: { type: BookingType }) {
   }
 
   async function confirmAppointment() {
-    if (submitLock.current || !date || !time || !selectedHospital) return;
+    if (submitLock.current || !date || !time || !selectedHospital || !selectedTarget) return;
     submitLock.current = true;
     setIsSubmitting(true);
     try {
@@ -344,7 +345,9 @@ function SelectedTargetBookingFlow({ type }: { type: BookingType }) {
         accountUuid: currentSession.account.uuid,
         hospitalUuid: selectedHospital.uuid,
       };
-      await appointmentService.create({ ...common, type: "hospital" });
+      await appointmentService.create(type === "doctor" ? { ...common, type, doctorUuid: selectedTarget.uuid }
+        : type === "medical-service" ? { ...common, type, medicalServiceUuid: selectedTarget.uuid }
+          : { ...common, type });
       success("Đặt lịch thành công", "Yêu cầu đặt lịch khám đã được gửi.");
       router.replace("/tai-khoan/lich-hen");
     } catch (error) {

@@ -71,7 +71,8 @@ public sealed class DoctorSchedulesService(DBContext dbContext)
             return (null, "Các ca được chọn đang bị trùng nhau.", 400);
 
         var rooms = await dbContext.Rooms.AsNoTracking().Where(item => roomUuids.Contains(item.Uuid)
-            && item.HospitalUuid == hospitalUuid && item.DeletedAt == null && item.Status != RoomStatus.Maintenance)
+            && item.HospitalUuid == hospitalUuid && item.DeletedAt == null &&
+            (item.Status == RoomStatus.Available || item.Status == RoomStatus.Occupied))
             .ToListAsync(cancellationToken);
         if (rooms.Count != roomUuids.Length) return (null, "Có phòng làm việc không khả dụng.", 400);
 

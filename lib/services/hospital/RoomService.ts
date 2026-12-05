@@ -16,7 +16,7 @@ export type CreateRoomRequest = {
 };
 
 export type UpdateRoomRequest = {
-  name: string;
+  name?: string;
   status?: RoomStatus;
 };
 
@@ -114,26 +114,6 @@ export class RoomService {
         name: request.name,
         status: request.status,
       },
-    );
-
-    return {
-      message: response.data.message,
-      data: toRoom(response.data.data, hospitalUuid),
-    };
-  }
-
-  async delete(hospitalUuid: Guid, roomUuid: Guid): Promise<void> {
-    await httpClient.delete(
-      `/hospitals/${encodeURIComponent(hospitalUuid)}/rooms/${encodeURIComponent(roomUuid)}`,
-    );
-  }
-
-  async restore(
-    hospitalUuid: Guid,
-    roomUuid: Guid,
-  ): Promise<ApiResponse<Room>> {
-    const response = await httpClient.post<RoomApiResponse>(
-      `/hospitals/${encodeURIComponent(hospitalUuid)}/rooms/${encodeURIComponent(roomUuid)}/restore`,
     );
 
     return {

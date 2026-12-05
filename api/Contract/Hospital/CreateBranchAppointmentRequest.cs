@@ -8,6 +8,9 @@ public sealed class CreateBranchAppointmentRequest
     [Required, StringLength(100, MinimumLength = 2)]
     public string PatientName { get; init; } = string.Empty;
 
+    [StringLength(20), Phone]
+    public string? PatientPhone { get; init; }
+
     [Required]
     public Gender Gender { get; init; }
 

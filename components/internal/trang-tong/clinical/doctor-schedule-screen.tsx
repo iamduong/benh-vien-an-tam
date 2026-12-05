@@ -40,8 +40,8 @@ const statusLabels: Record<string, string> = {
     Approved: "Đã xác nhận",
     Pending: "Chờ xác nhận",
     Unconfirmed: "Không xác nhận",
-    CheckedIn: "Đang khám",
-    InProgress: "Đang khám bệnh",
+    CheckedIn: "Đã checkedIn",
+    InProgress: "Đang khám",
     Done: "Đã hoàn thành",
     Cancelled: "Đã hủy",
 };
@@ -107,6 +107,7 @@ export function DoctorScheduleScreen() {
 
     const rows = paginatedItems.map((item) => {
         const isReadOnly =
+            item.status === "Approved" ||
             item.status === "Done" ||
             item.status === "Pending" ||
             item.status === "Cancelled" ||

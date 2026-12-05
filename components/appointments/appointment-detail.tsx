@@ -253,6 +253,7 @@ function AppointmentActions({
       .getAvailability(
         {
           hospitalUuid: item.appointment.hospitalUuid,
+          doctorUuid: item.appointment.doctorUuid ?? undefined,
           accountUuid,
           date,
         },

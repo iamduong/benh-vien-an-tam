@@ -1,14 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using api.Model.Enum;
 
 namespace api.Contract.Hospital;
 
-public sealed class CreateHospitalStaffRequest
+public class UpdateHospitalStaffRequest
 {
-    [Required, RegularExpression(@"^[0-9+()\-\s]{8,20}$")]
+    [Required, RegularExpression(@"^(?:\+84|0)(?:3|5|7|8|9)[0-9]{8}$")]
     public string Phone { get; init; } = string.Empty;
-
-    [Required, MinLength(8), MaxLength(128)]
-    public string Password { get; init; } = string.Empty;
 
     [Required]
     public Guid RoleUuid { get; init; }
@@ -20,4 +18,24 @@ public sealed class CreateHospitalStaffRequest
     public string? Specialty { get; init; }
 
     public Guid? DepartmentUuid { get; init; }
+
+    [EmailAddress, StringLength(254)]
+    public string? Email { get; init; }
+
+    [EnumDataType(typeof(Gender))]
+    public Gender? Gender { get; init; }
+
+    public DateOnly? Birthdate { get; init; }
+}
+
+public sealed class CreateHospitalStaffRequest : UpdateHospitalStaffRequest
+{
+    [Required, StringLength(128, MinimumLength = 8)]
+    public string Password { get; init; } = string.Empty;
+}
+
+public sealed class ResetHospitalStaffPasswordRequest
+{
+    [Required, StringLength(128, MinimumLength = 8)]
+    public string Password { get; init; } = string.Empty;
 }

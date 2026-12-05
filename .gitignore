@@ -51,3 +51,6 @@ bin/
 package-lock.json
 
 .note/
+
+Migrations/
+appsettings.Development.json
