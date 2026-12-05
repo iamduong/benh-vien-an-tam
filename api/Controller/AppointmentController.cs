@@ -29,7 +29,8 @@ public sealed class AppointmentController(AppointmentService service) : Controll
         [FromQuery] Guid hospitalUuid,
         [FromQuery] Guid accountUuid,
         [FromQuery] DateOnly date,
-        CancellationToken cancellationToken) => await Service.GetAvailability(hospitalUuid, accountUuid, date, cancellationToken);
+        [FromQuery] Guid? doctorUuid,
+        CancellationToken cancellationToken) => await Service.GetAvailability(hospitalUuid, accountUuid, date, doctorUuid, cancellationToken);
     [HttpPost("hospitals")]
     [Authorize]
     public Task<IActionResult> CreateHospitalBooking(CreatePatientBookingRequest request, CancellationToken cancellationToken) => Service.CreateHospitalBooking(request, cancellationToken);

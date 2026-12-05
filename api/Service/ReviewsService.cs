@@ -124,6 +124,7 @@ public sealed class ReviewsService(DBContext dbContext) : ControllerBase
         var hospitalUuid = await GetCurrentHospitalUuidAsync(cancellationToken);
         if (hospitalUuid is null)
             return Unauthorized(new { message = "Tài khoản chưa được gán chi nhánh." });
+        if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Read, cancellationToken, "danh-gia-chi-nhanh")) return Forbid();
 
         var types = type is null or "all"
             ? new[] { "hospital", "doctor", "medical-service" }
@@ -199,11 +200,12 @@ public sealed class ReviewsService(DBContext dbContext) : ControllerBase
         var hospitalUuid = await GetCurrentHospitalUuidAsync(cancellationToken);
         if (hospitalUuid is null)
             return Unauthorized(new { message = "Tài khoản chưa được gán chi nhánh." });
+        if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Update, cancellationToken, "danh-gia-chi-nhanh")) return Forbid();
         if (!IsValidReviewType(type))
             return BadRequest(new { message = "Loại đối tượng đánh giá không hợp lệ." });
 
         var review = await FindReviewAsync(type, uuid, cancellationToken);
-        if (review is null || !await IsReviewInHospitalAsync(type, review.TargetUuid, hospitalUuid.Value, cancellationToken))
+        if (review is null || !await WithHospitalFilter(type, hospitalUuid.Value).AnyAsync(item => item.Uuid == uuid, cancellationToken))
             return NotFound(new { message = "Không tìm thấy đánh giá thuộc chi nhánh." });
 
         await SetModerationStatusAsync(type, uuid, request.Status, cancellationToken);
@@ -216,7 +218,7 @@ public sealed class ReviewsService(DBContext dbContext) : ControllerBase
         if (!accountUuid.HasValue)
             return null;
 
-        return await dbContext.PatientProfiles
+        return await dbContext.PatientAccounts()
             .Where(item => item.AccountUuid == accountUuid.Value)
             .Select(item => (Guid?)item.Uuid)
             .FirstOrDefaultAsync(cancellationToken);
@@ -501,23 +503,16 @@ public sealed class ReviewsService(DBContext dbContext) : ControllerBase
             "hospital" => query.Where(item => item.TargetUuid == hospitalUuid),
             "doctor" => query.Where(item => dbContext.DoctorProfiles.Any(doctor =>
                 doctor.Uuid == item.TargetUuid && doctor.HospitalUuid == hospitalUuid)),
-            _ => query.Where(item => dbContext.HospitalMedicalServices.Any(relation =>
-                relation.HospitalUuid == hospitalUuid && relation.MedicalServiceUuid == item.TargetUuid)),
+            _ => query.Where(item => (
+                from appointment in dbContext.Appointments
+                join service in dbContext.AppointmentMedicalServices on (Guid?)appointment.Uuid equals service.AppointmentUuid
+                where item.PatientUuid.HasValue && appointment.PatientUuid == item.PatientUuid &&
+                    appointment.DeletedAt == null && appointment.Status == AppointmentStatus.Done &&
+                    appointment.AppointmentDate <= item.CreatedAt && service.MedicalServiceUuid == item.TargetUuid
+                orderby appointment.AppointmentDate descending, appointment.Uuid
+                select appointment.HospitalUuid).FirstOrDefault() == hospitalUuid),
         };
     }
-
-    private IQueryable<ReviewQuery> IsReviewInHospital(
-        string type,
-        Guid targetUuid,
-        Guid hospitalUuid) =>
-        WithHospitalFilter(type, hospitalUuid).Where(item => item.TargetUuid == targetUuid);
-
-    private async Task<bool> IsReviewInHospitalAsync(
-        string type,
-        Guid targetUuid,
-        Guid hospitalUuid,
-        CancellationToken cancellationToken) =>
-        await IsReviewInHospital(type, targetUuid, hospitalUuid).AnyAsync(cancellationToken);
 
     private static bool IsValidReviewType(string type) =>
         type is "hospital" or "doctor" or "medical-service";

@@ -9,6 +9,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
 
 import { ErrorState, LoadingState } from "@/components/shared/data-state";
+import { SafeMarkdown } from "@/components/shared/safe-markdown";
+import { DetailImage } from "@/components/detail/detail-image";
 import {
   ApiImplementationRequired,
   DetailGrid,
@@ -37,6 +39,7 @@ import { DoctorShiftAssignmentScreen } from "@/components/internal/trang-tong/do
 import { HospitalReviewsScreen } from "@/components/internal/trang-tong/hospital-reviews-screen";
 import { BranchAppointmentsScreen } from "@/components/internal/trang-tong/branch-appointments-screen";
 import { InventoryListScreen } from "@/components/internal/trang-tong/warehouse-management";
+import { StockMovementScreen } from "@/components/internal/trang-tong/warehouse-management/screens/stock-movement-screen";
 import { markdownToPlainText } from "@/lib/format";
 import {
   hospitalService,
@@ -50,8 +53,10 @@ import {
 } from "@/lib/services/hospital/StaffService";
 import { departmentService } from "@/lib/services/department/DepartmentService";
 import { medicalServiceService } from "@/lib/services/medical-service/MedicalServiceService";
+import { uploadService } from "@/lib/services/upload/UploadService";
 import {
   BaseStatus,
+  Gender,
   RoomStatus,
   type Department,
   type Hospital,
@@ -69,7 +74,7 @@ export function BranchScreens({ slug }: { slug: string }) {
     case "nhan-su": return <StaffAccountsScreen />;
     case "lich-hen": return <HospitalAppointmentsScreen />;
     case "don-thuoc": return <HospitalPrescriptionsScreen />;
-    case "kho-thuoc": return <InventoryListScreen />;
+    case "kho-thuoc": return <BranchWarehouseScreen />;
     case "danh-gia": return <HospitalReviewsScreen />;
     case "bao-cao": return <HospitalReportsScreen />;
     case "nhat-ky": return <HospitalAuditScreen />;
@@ -88,9 +93,29 @@ function HospitalDashboard() {
   );
 }
 
+function BranchWarehouseScreen() {
+  const [section, setSection] = useState<"inventory" | "imports" | "exports">("inventory");
+  const sections = { inventory: "Tồn kho", imports: "Phiếu nhập", exports: "Phiếu xuất" } as const;
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Kho thuốc chi nhánh">
+        {(["inventory", "imports", "exports"] as const).map((item) => (
+          <Button key={item} type="button" variant={item === section ? "default" : "outline"} aria-pressed={item === section} onClick={() => setSection(item)}>
+            {sections[item]}
+          </Button>
+        ))}
+      </div>
+      {section === "inventory" ? <InventoryListScreen /> : <StockMovementScreen key={section} kind={section} reviewOnly />}
+    </div>
+  );
+}
+
 function HospitalProfileScreen() {
   const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [previewMarkdown, setPreviewMarkdown] = useState(false);
   const [state, setState] = useState<
     | { status: "loading" }
     | {
@@ -102,6 +127,10 @@ function HospitalProfileScreen() {
       }
     | { status: "error"; message: string }
   >({ status: "loading" });
+
+  useEffect(() => () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
+  }, [imagePreview]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -173,7 +202,14 @@ function HospitalProfileScreen() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (state.status !== "success") return;
+    if (state.status !== "success" || isSaving) return;
+    const markdownChanged = draft.description.trim() !== hospital.description.trim() ||
+      draft.detailService.trim() !== hospital.detailService.trim();
+    if (markdownChanged && !previewMarkdown) {
+      setPreviewMarkdown(true);
+      setState({ ...state, savedMessage: undefined, saveError: "Hãy kiểm tra bản xem trước Markdown, rồi bấm Lưu thay đổi để xác nhận." });
+      return;
+    }
 
     setIsSaving(true);
     setState((current) =>
@@ -184,17 +220,23 @@ function HospitalProfileScreen() {
 
     const request: HospitalUpdateRequest = {
       image: hospital.image,
-      mapUrl: hospital.mapUrl,
+      mapUrl: draft.mapUrl.trim(),
       slug: draft.slug.trim(),
       name: draft.name.trim(),
       address: draft.address.trim(),
       numberOfRoom: Number(draft.numberOfRoom),
       description: draft.description.trim(),
-      detailService: hospital.detailService,
+      detailService: draft.detailService.trim(),
       workingHour: draft.workingHour.trim(),
     };
 
     try {
+      if (imageFile) {
+        const { data } = await uploadService.uploadImage(imageFile);
+        const url = data.secureUrl ?? data.secureUri ?? data.url ?? data.uri;
+        if (!url) throw new Error("Không thể lấy đường dẫn ảnh đã tải lên.");
+        request.image = url;
+      }
       const response = await hospitalService.updateBranchProfile(
         hospital.uuid,
         request,
@@ -205,6 +247,8 @@ function HospitalProfileScreen() {
         draft: toHospitalProfileDraft(response.data),
         savedMessage: response.message,
       });
+      setImageFile(null);
+      setImagePreview("");
     } catch (error) {
       setState((current) =>
         current.status === "success"
@@ -276,16 +320,24 @@ function HospitalProfileScreen() {
               disabled={isSaving}
             />
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="hospital-description">Mô tả</Label>
-              <Textarea
-                id="hospital-description"
-                rows={6}
-                value={draft.description}
-                onChange={(event) =>
-                  updateDraft("description", event.currentTarget.value)
-                }
-                disabled={isSaving}
-              />
+              <Field label="Đường dẫn bản đồ" value={draft.mapUrl} onChange={(value) => updateDraft("mapUrl", value)} type="url" disabled={isSaving} />
+            </div>
+            <div className="space-y-3 sm:col-span-2">
+              <Button type="button" variant="outline" size="sm" aria-pressed={previewMarkdown} onClick={() => setPreviewMarkdown((value) => !value)}>
+                {previewMarkdown ? "Quay lại soạn thảo" : "Xem trước Markdown"}
+              </Button>
+              {([ ["description", "Mô tả"], ["detailService", "Chi tiết dịch vụ"] ] as const).map(([key, label]) => (
+                <div key={key} className="space-y-2">
+                  <Label htmlFor={`branch-${key}`}>{label}</Label>
+                  {previewMarkdown ? (
+                    <div id={`branch-${key}`} className="min-h-20 rounded-md border p-3 text-sm">
+                      {draft[key].trim() ? <SafeMarkdown content={draft[key]} /> : <p>Chưa có nội dung.</p>}
+                    </div>
+                  ) : (
+                    <Textarea id={`branch-${key}`} rows={6} value={draft[key]} onChange={(event) => updateDraft(key, event.currentTarget.value)} disabled={isSaving} />
+                  )}
+                </div>
+              ))}
             </div>
             {state.savedMessage ? (
               <p
@@ -306,6 +358,17 @@ function HospitalProfileScreen() {
           </div>
         </PortalSection>
         <PortalSection title="Trạng thái xuất bản">
+          <div className="space-y-2 p-5">
+            <div className="relative h-40 overflow-hidden rounded-md">
+              <DetailImage key={imagePreview || hospital.image} src={imagePreview || hospital.image} alt={`Ảnh ${hospital.name}`} fallbackSrc="/images/hospital-campus-placeholder.svg" unoptimized={Boolean(imagePreview)} />
+            </div>
+            <Label htmlFor="branch-image">Ảnh chi nhánh</Label>
+            <Input key={hospital.updatedAt.toISOString()} id="branch-image" type="file" accept="image/*" disabled={isSaving} onChange={(event) => {
+              const file = event.currentTarget.files?.[0] ?? null;
+              setImageFile(file);
+              setImagePreview(file ? URL.createObjectURL(file) : "");
+            }} />
+          </div>
           <DetailGrid>
             <DetailItem label="Trạng thái" value={<StatusPill tone={isActive ? "green" : "amber"}>{isActive ? "Hoạt động" : "Tạm ngưng"}</StatusPill>} />
             <DetailItem label="UUID cơ sở" value={<span className="break-all font-mono text-xs">{hospital.uuid}</span>} />
@@ -367,22 +430,28 @@ function AssignmentsScreen() {
             controller.signal,
           ),
         ]);
+        const [departmentPages, servicePages, assignedDepartmentPages, assignedServicePages] = await Promise.all([
+          fetchRemainingPages(departmentResponse.data.TotalPages, (page) => departmentService.getAll({ page, pageSize: 100, status: BaseStatus.Active }, controller.signal)),
+          fetchRemainingPages(serviceResponse.data.TotalPages, (page) => medicalServiceService.getAll({ page, pageSize: 100 }, controller.signal)),
+          fetchRemainingPages(assignedDepartmentResponse.data.TotalPages, (page) => hospitalService.getAssignedDepartments(hospital.uuid, controller.signal, page)),
+          fetchRemainingPages(assignedServiceResponse.data.TotalPages, (page) => hospitalService.getAssignedMedicalServices(hospital.uuid, controller.signal, page)),
+        ]);
 
         if (!active) return;
 
         const assigned = {
-          departmentUuids: assignedDepartmentResponse.data.Items.map(
+          departmentUuids: [...assignedDepartmentResponse.data.Items, ...assignedDepartmentPages].map(
             (department) => department.uuid,
           ),
-          medicalServiceUuids: assignedServiceResponse.data.Items.map(
+          medicalServiceUuids: [...assignedServiceResponse.data.Items, ...assignedServicePages].map(
             (service) => service.uuid,
           ),
         };
         setState({
           status: "success",
           hospital,
-          departments: departmentResponse.data.Items,
-          services: serviceResponse.data.Items,
+          departments: [...departmentResponse.data.Items, ...departmentPages],
+          services: [...serviceResponse.data.Items, ...servicePages],
           assigned,
           selected: {
             departmentUuids: [...assigned.departmentUuids],
@@ -675,6 +744,11 @@ function sameUuidSelection(left: string[], right: string[]) {
     left.length === right.length &&
     left.every((uuid) => right.includes(uuid))
   );
+}
+
+async function fetchRemainingPages<T>(totalPages: number, loadPage: (page: number) => Promise<{ data: { Items: T[] } }>) {
+  const responses = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) => loadPage(index + 2)));
+  return responses.flatMap((response) => response.data.Items);
 }
 
 const roomStatuses = {
@@ -993,6 +1067,9 @@ function StaffAccountsScreen() {
   const [password, setPassword] = useState("");
   const [roleUuid, setRoleUuid] = useState("");
   const [staffName, setStaffName] = useState("");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffGender, setStaffGender] = useState<Gender>(Gender.Other);
+  const [staffBirthdate, setStaffBirthdate] = useState("");
   const [editingStaff, setEditingStaff] = useState<HospitalStaffMember | null>(null);
   const [viewingAccountUuid, setViewingAccountUuid] = useState<string | null>(null);
   const staffNameInput = useRef<HTMLInputElement>(null);
@@ -1113,7 +1190,6 @@ function StaffAccountsScreen() {
   const viewedRole = roles.find((role) => role.uuid === viewedStaff?.roleUuid);
   const isDoctorRole = roles.find((role) => role.uuid === roleUuid)?.isDoctor === true;
   const needsDoctorProfile = isDoctorRole && !editingStaff?.doctorUuid;
-  const canEditStaffName = isDoctorRole || editingStaff?.hasStaffNameProfile === true;
   const normalizedSearch = filters.search.trim().toLocaleLowerCase("vi");
   const filteredStaff = staff.filter((member) => {
     const matchesRole = filters.role === "all" || member.roleUuid === filters.role;
@@ -1138,6 +1214,9 @@ function StaffAccountsScreen() {
     setPassword("");
     setRoleUuid(roles.find((role) => !role.isDoctor)?.uuid ?? roles[0]?.uuid ?? "");
     setStaffName("");
+    setStaffEmail("");
+    setStaffGender(Gender.Other);
+    setStaffBirthdate("");
     setEditingStaff(null);
     setSpecialty("");
     setDepartmentUuid("");
@@ -1146,6 +1225,9 @@ function StaffAccountsScreen() {
   function editStaff(member: HospitalStaffMember) {
     setEditingStaff(member);
     setStaffName(member.DisplayName === member.phone ? "" : member.DisplayName);
+    setStaffEmail(member.email ?? "");
+    setStaffGender(member.gender ?? Gender.Other);
+    setStaffBirthdate(member.birthdate ?? "");
     setPhone(member.phone);
     setRoleUuid(member.roleUuid);
     setPassword("");
@@ -1164,7 +1246,8 @@ function StaffAccountsScreen() {
     try {
       const request = {
         phone: phone.trim(),
-        ...(canEditStaffName ? { name: staffName.trim() } : {}),
+        name: staffName.trim(),
+        ...(!isDoctorRole ? { email: staffEmail.trim(), gender: staffGender, birthdate: staffBirthdate } : {}),
         roleUuid,
         ...(needsDoctorProfile
           ? {
@@ -1383,6 +1466,11 @@ function StaffAccountsScreen() {
               <DetailItem label="Họ và tên" value={viewedStaff.DisplayName === viewedStaff.phone ? "Chưa có thông tin" : viewedStaff.DisplayName} />
               <DetailItem label="Số điện thoại" value={viewedStaff.phone} />
               <DetailItem label="Vai trò" value={viewedStaff.RoleName} />
+              {viewedStaff.hasStaffNameProfile ? <>
+                <DetailItem label="Email" value={viewedStaff.email || "Chưa có thông tin"} />
+                <DetailItem label="Giới tính" value={viewedStaff.gender === Gender.Male ? "Nam" : viewedStaff.gender === Gender.Female ? "Nữ" : "Khác"} />
+                <DetailItem label="Ngày sinh" value={viewedStaff.birthdate ? viewedStaff.birthdate.split("-").reverse().join("/") : "Chưa có thông tin"} />
+              </> : null}
               <DetailItem label="Trạng thái" value={<StaffAccountStatus status={viewedStaff.status} />} />
               {viewedStaff.doctorUuid || viewedRole?.isDoctor ? (
                 <>
@@ -1476,18 +1564,20 @@ function StaffAccountsScreen() {
             </p>
           ) : null}
           <form onSubmit={saveStaff} className="grid gap-4 p-5 sm:grid-cols-2">
-            {canEditStaffName ? (
-              <div className="space-y-2">
+            <div className="space-y-2">
                 <Label htmlFor="staff-name">Họ và tên</Label>
                 <Input ref={staffNameInput} id="staff-name" value={staffName} onChange={(event) => setStaffName(event.currentTarget.value)}
                   minLength={2} maxLength={100} required disabled={isSaving} />
-              </div>
-            ) : null}
+            </div>
+            {!isDoctorRole ? <>
+              <div className="space-y-2"><Label htmlFor="staff-email">Email</Label><Input id="staff-email" type="email" value={staffEmail} onChange={(event) => setStaffEmail(event.currentTarget.value)} required maxLength={254} disabled={isSaving} /></div>
+              <div className="space-y-2"><Label htmlFor="staff-birthdate">Ngày sinh</Label><Input id="staff-birthdate" type="date" value={staffBirthdate} onChange={(event) => setStaffBirthdate(event.currentTarget.value)} required max={new Date().toISOString().slice(0, 10)} disabled={isSaving} /></div>
+              <div className="space-y-2"><Label htmlFor="staff-gender">Giới tính</Label><select id="staff-gender" value={staffGender} onChange={(event) => setStaffGender(event.currentTarget.value as Gender)} disabled={isSaving} className="h-10 w-full rounded-md border px-3 text-sm"><option value={Gender.Male}>Nam</option><option value={Gender.Female}>Nữ</option><option value={Gender.Other}>Khác</option></select></div>
+            </> : null}
             <div className="space-y-2">
               <Label htmlFor="staff-phone">Số điện thoại</Label>
               <Input
                 id="staff-phone"
-                ref={canEditStaffName ? undefined : staffNameInput}
                 type="tel"
                 autoComplete="tel"
                 value={phone}
@@ -1696,6 +1786,8 @@ function HospitalAuditScreen() {
 }
 
 type HospitalProfileDraft = {
+  mapUrl: string;
+  detailService: string;
   name: string;
   slug: string;
   address: string;
@@ -1706,6 +1798,8 @@ type HospitalProfileDraft = {
 
 function toHospitalProfileDraft(hospital: Hospital): HospitalProfileDraft {
   return {
+    mapUrl: hospital.mapUrl,
+    detailService: hospital.detailService,
     name: hospital.name,
     slug: hospital.slug,
     address: hospital.address,
@@ -1774,6 +1868,10 @@ function getStaffError(error: unknown, fallback: string) {
         return "Vai trò nhân sự không hợp lệ.";
       case "STAFF_NAME_REQUIRED":
         return "Vui lòng nhập họ tên nhân sự từ 2 ký tự trở lên.";
+      case "STAFF_PROFILE_REQUIRED":
+        return "Vui lòng nhập họ tên, email, ngày sinh và giới tính hợp lệ.";
+      case "STAFF_EMAIL_EXISTS":
+        return "Email này đã được sử dụng.";
       case "STAFF_NOT_FOUND":
         return "Không tìm thấy tài khoản nhân sự thuộc chi nhánh này.";
       case "INVALID_STAFF_PASSWORD":

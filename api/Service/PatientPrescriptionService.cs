@@ -21,7 +21,7 @@ public sealed class PatientPrescriptionService(DBContext dbContext)
             return (true, true, null);
         }
 
-        var patientUuid = await dbContext.PatientProfiles.AsNoTracking()
+        var patientUuid = await dbContext.PatientAccounts().AsNoTracking()
             .Where(item => item.AccountUuid == accountUuid)
             .Select(item => (Guid?)item.Uuid)
             .FirstOrDefaultAsync(cancellationToken);
@@ -161,7 +161,7 @@ public sealed class PatientPrescriptionService(DBContext dbContext)
         Guid uuid,
         CancellationToken cancellationToken)
     {
-        var patientUuid = await dbContext.PatientProfiles.AsNoTracking()
+        var patientUuid = await dbContext.PatientAccounts().AsNoTracking()
             .Where(item => item.AccountUuid == accountUuid)
             .Select(item => (Guid?)item.Uuid)
             .FirstOrDefaultAsync(cancellationToken);

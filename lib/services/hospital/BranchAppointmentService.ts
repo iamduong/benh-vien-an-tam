@@ -1,6 +1,6 @@
 import { httpClient } from "@/lib/http/client";
 import type { ApiResponse, PaginatedData } from "@/lib/http/response";
-import type { Availability } from "@/types/appointments";
+import type { BookingType } from "@/types/appointments";
 import {
   AppointmentStatus,
   type Guid,
@@ -10,6 +10,8 @@ export type BranchAppointment = {
   uuid: Guid;
   patientName: string;
   patientPhone: string;
+  type: BookingType;
+  targetName: string | null;
   patientBirthdate: Date | null;
   gender: string;
   medicalCode: string;
@@ -33,6 +35,7 @@ export type BranchAppointmentQuery = {
   from?: string;
   to?: string;
   status?: AppointmentStatus;
+  type?: BookingType | "walk-in";
   search?: string;
   page?: number;
   pageSize?: number;
@@ -40,20 +43,10 @@ export type BranchAppointmentQuery = {
 
 export type CreateBranchAppointmentRequest = {
   patientName: string;
+  patientPhone?: string;
   gender: string;
   appointmentDate: string;
   note: string;
-};
-
-export type UpdateBranchAppointmentRequest = {
-  patientName?: string;
-  patientPhone?: string;
-  patientBirthdate?: string;
-  gender?: string;
-  medicalCode?: string;
-  note?: string;
-  appointmentDate: string;
-  roomUuid?: Guid;
 };
 
 type ApiAppointment = Omit<
@@ -70,6 +63,8 @@ type AppointmentResponse = { message: string; data: ApiAppointment };
 type AppointmentListResponse = {
   message: string;
   data: ApiAppointment[];
+  canCreate: boolean;
+  canUpdate: boolean;
   pagination: {
     page: number;
     pageSize: number;
@@ -87,7 +82,7 @@ export class BranchAppointmentService {
     hospitalUuid: Guid,
     query: BranchAppointmentQuery = {},
     signal?: AbortSignal,
-  ): Promise<ApiResponse<PaginatedData<BranchAppointment>>> {
+  ): Promise<ApiResponse<PaginatedData<BranchAppointment> & { canCreate: boolean; canUpdate: boolean }>> {
     const response = await httpClient.get<AppointmentListResponse>(
       this.endpoint(hospitalUuid),
       { params: query, signal },
@@ -100,6 +95,8 @@ export class BranchAppointmentService {
         PageSize: response.data.pagination.pageSize,
         TotalItems: response.data.pagination.totalCount,
         TotalPages: response.data.pagination.totalPages,
+        canCreate: response.data.canCreate === true,
+        canUpdate: response.data.canUpdate === true,
       },
     };
   }
@@ -123,8 +120,7 @@ export class BranchAppointmentService {
     uuid: Guid,
     status:
       | AppointmentStatus.Approved
-      | AppointmentStatus.Unconfirmed
-      | AppointmentStatus.Cancelled,
+      | AppointmentStatus.Unconfirmed,
   ): Promise<ApiResponse<BranchAppointment>> {
     const response = await httpClient.put<AppointmentResponse>(
       `${this.endpoint(hospitalUuid)}/${encodeURIComponent(uuid)}/status`,
@@ -136,33 +132,7 @@ export class BranchAppointmentService {
     };
   }
 
-  async update(
-    hospitalUuid: Guid,
-    uuid: Guid,
-    request: UpdateBranchAppointmentRequest,
-  ): Promise<ApiResponse<BranchAppointment>> {
-    const response = await httpClient.put<AppointmentResponse>(
-      `${this.endpoint(hospitalUuid)}/${encodeURIComponent(uuid)}`,
-      request,
-    );
-    return {
-      message: response.data.message,
-      data: toAppointment(response.data.data),
-    };
-  }
 
-  async getAvailability(
-    hospitalUuid: Guid,
-    uuid: Guid,
-    date: string,
-    signal?: AbortSignal,
-  ): Promise<ApiResponse<Availability>> {
-    const response = await httpClient.get<ApiResponse<Availability>>(
-      `${this.endpoint(hospitalUuid)}/${encodeURIComponent(uuid)}/availability`,
-      { params: { date }, signal },
-    );
-    return response.data;
-  }
 }
 
 function toAppointment(item: ApiAppointment): BranchAppointment {

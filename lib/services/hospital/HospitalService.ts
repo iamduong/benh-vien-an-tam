@@ -99,11 +99,12 @@ export class HospitalService {
   async getAssignedMedicalServices(
     uuid: string,
     signal?: AbortSignal,
+    page = 1,
   ): Promise<ApiResponse<PaginatedData<MedicalService>>> {
     const response = await httpClient.get<
       HospitalListApiResponse<MedicalService>
     >(`/hospitals/${encodeURIComponent(uuid)}/medical-services`, {
-      params: { page: 1, pageSize: 100 },
+      params: { page, pageSize: 100 },
       signal,
     });
 

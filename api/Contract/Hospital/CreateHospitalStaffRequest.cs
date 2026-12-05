@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using api.Model.Enum;
 
 namespace api.Contract.Hospital;
 
@@ -17,6 +18,14 @@ public class UpdateHospitalStaffRequest
     public string? Specialty { get; init; }
 
     public Guid? DepartmentUuid { get; init; }
+
+    [EmailAddress, StringLength(254)]
+    public string? Email { get; init; }
+
+    [EnumDataType(typeof(Gender))]
+    public Gender? Gender { get; init; }
+
+    public DateOnly? Birthdate { get; init; }
 }
 
 public sealed class CreateHospitalStaffRequest : UpdateHospitalStaffRequest

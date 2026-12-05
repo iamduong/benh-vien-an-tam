@@ -172,7 +172,7 @@ public sealed class AuthService(
                 doctorProfile.DeletedAt);
         }
 
-        var patientProfile = await dbContext.PatientProfiles
+        var patientProfile = await dbContext.PatientAccounts()
             .AsNoTracking()
             .SingleOrDefaultAsync(profile => profile.AccountUuid == accountUuid, cancellationToken);
 

@@ -17,6 +17,7 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
         var hospitalUuid = await GetCurrentHospitalUuidAsync(cancellationToken);
         if (hospitalUuid is null)
             return Unauthorized(new { message = "Tài khoản chưa được gán chi nhánh." });
+        if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Read, cancellationToken, "gio-lam-viec-benh-vien", "phan-ca-lam-viec-bac-si")) return Forbid();
 
         var assignedWorkingUuids = await dbContext.HospitalWorkings
             .AsNoTracking()
@@ -80,6 +81,7 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
         var hospitalUuid = await GetCurrentHospitalUuidAsync(cancellationToken);
         if (hospitalUuid is null)
             return Unauthorized(new { message = "Tài khoản chưa được gán chi nhánh." });
+        if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Create, cancellationToken, "gio-lam-viec-benh-vien")) return Forbid();
         if (request.WorkingUuid == Guid.Empty)
             return BadRequest(new { message = "Khung giờ làm việc không hợp lệ." });
 
@@ -116,6 +118,7 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
         var hospitalUuid = await GetCurrentHospitalUuidAsync(cancellationToken);
         if (hospitalUuid is null)
             return Unauthorized(new { message = "Tài khoản chưa được gán chi nhánh." });
+        if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Update, cancellationToken, "gio-lam-viec-benh-vien")) return Forbid();
         if (request.WorkingUuid == Guid.Empty)
             return BadRequest(new { message = "Khung giờ làm việc không hợp lệ." });
 
@@ -149,6 +152,7 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
         var hospitalUuid = await GetCurrentHospitalUuidAsync(cancellationToken);
         if (hospitalUuid is null)
             return Unauthorized(new { message = "Tài khoản chưa được gán chi nhánh." });
+        if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Delete, cancellationToken, "gio-lam-viec-benh-vien")) return Forbid();
 
         var assignment = await dbContext.HospitalWorkings.FirstOrDefaultAsync(
             item => item.Uuid == uuid && item.HospitalUuid == hospitalUuid.Value,

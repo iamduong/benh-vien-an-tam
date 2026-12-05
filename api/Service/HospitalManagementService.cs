@@ -170,6 +170,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
         UpdateHospitalRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Update, cancellationToken, "thong-tin-chi-nhanh")) return Forbid();
         var hospital = await dbContext.Hospitals
             .Where(x => x.Uuid == id && x.DeletedAt == null)
             .FirstOrDefaultAsync(cancellationToken);
@@ -229,6 +230,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
         UpdateHospitalAssignmentsRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Update, cancellationToken, "chuyen-khoa-dich-vu")) return Forbid();
         if (request.DepartmentUuids is null || request.MedicalServiceUuids is null)
             return BadRequest(new { message = "Both assignment lists are required", error = "INVALID_HOSPITAL_ASSIGNMENT" });
 
@@ -305,6 +307,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
         int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Read, cancellationToken, "chuyen-khoa-dich-vu", "nhan-su")) return Forbid();
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
@@ -353,6 +356,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
         int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Read, cancellationToken, "chuyen-khoa-dich-vu")) return Forbid();
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
@@ -410,6 +414,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
         bool includeDeleted = false,
         CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Read, cancellationToken, "phong-kham-chi-nhanh", "phan-ca-lam-viec-bac-si", "tiep-nhan")) return Forbid();
         var hospitalExists = await dbContext.Hospitals
             .AnyAsync(x => x.Uuid == id && x.DeletedAt == null, cancellationToken);
         if (!hospitalExists)
@@ -467,6 +472,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
 
     public async Task<IActionResult> GetRoom(Guid id, Guid roomId, CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Read, cancellationToken, "phong-kham-chi-nhanh", "phan-ca-lam-viec-bac-si", "tiep-nhan")) return Forbid();
         var room = await dbContext.Rooms
             .Where(x => x.Uuid == roomId && x.HospitalUuid == id && x.DeletedAt == null)
             .FirstOrDefaultAsync(cancellationToken);
@@ -493,6 +499,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
         CreateRoomRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Create, cancellationToken, "phong-kham-chi-nhanh")) return Forbid();
         var hospital = await dbContext.Hospitals
             .Where(x => x.Uuid == id && x.DeletedAt == null)
             .FirstOrDefaultAsync(cancellationToken);
@@ -538,6 +545,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
         UpdateRoomRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Update, cancellationToken, "phong-kham-chi-nhanh")) return Forbid();
         var room = await dbContext.Rooms
             .Where(x => x.Uuid == roomId && x.HospitalUuid == id && x.DeletedAt == null)
             .FirstOrDefaultAsync(cancellationToken);
@@ -589,6 +597,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
 
     public async Task<IActionResult> DeleteRoom(Guid id, Guid roomId, CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Delete, cancellationToken, "phong-kham-chi-nhanh")) return Forbid();
         var room = await dbContext.Rooms
             .Where(x => x.Uuid == roomId && x.HospitalUuid == id && x.DeletedAt == null)
             .FirstOrDefaultAsync(cancellationToken);
@@ -624,6 +633,7 @@ public sealed class HospitalManagementService(DBContext dbContext) : ControllerB
         Guid roomId,
         CancellationToken cancellationToken = default)
     {
+        if (!await dbContext.HasBranchPermission(User, id, PermissionAction.Update, cancellationToken, "phong-kham-chi-nhanh")) return Forbid();
         var room = await dbContext.Rooms
             .Where(x => x.Uuid == roomId && x.HospitalUuid == id && x.DeletedAt != null)
             .FirstOrDefaultAsync(cancellationToken);

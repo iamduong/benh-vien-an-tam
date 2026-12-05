@@ -1,12 +1,15 @@
 import { httpClient } from "@/lib/http/client";
 import type { ApiResponse, PaginatedData } from "@/lib/http/response";
-import { BaseStatus, type Guid } from "@/types/models";
+import { BaseStatus, type Gender, type Guid } from "@/types/models";
 
 export type HospitalStaffMember = {
   accountUuid: Guid;
   doctorUuid: Guid | null;
   DisplayName: string;
   hasStaffNameProfile: boolean;
+  email: string | null;
+  gender: Gender | null;
+  birthdate: string | null;
   phone: string;
   roleUuid: Guid;
   RoleName: string;
@@ -34,6 +37,9 @@ export type HospitalStaffDetails = {
   name?: string;
   specialty?: string;
   departmentUuid?: Guid;
+  email?: string;
+  gender?: Gender;
+  birthdate?: string;
 };
 
 export type CreateHospitalStaffRequest = HospitalStaffDetails & { password: string };
@@ -55,6 +61,9 @@ type StaffApiDto = {
   doctorUuid: Guid | null;
   displayName: string;
   hasStaffNameProfile: boolean;
+  email: string | null;
+  gender: Gender | null;
+  birthdate: string | null;
   phone: string;
   roleUuid: Guid;
   roleName: string;
@@ -125,14 +134,7 @@ export class StaffService {
   ): Promise<ApiResponse<HospitalStaffMember>> {
     const response = await httpClient.post<StaffApiResponse>(
       `/hospitals/${encodeURIComponent(hospitalUuid)}/staff`,
-      {
-        phone: request.phone,
-        password: request.password,
-        roleUuid: request.roleUuid,
-        name: request.name,
-        specialty: request.specialty,
-        departmentUuid: request.departmentUuid,
-      },
+      request,
     );
     return {
       message: response.data.message,
@@ -194,6 +196,9 @@ function toStaffMember(staff: StaffApiDto): HospitalStaffMember {
     doctorUuid: staff.doctorUuid,
     DisplayName: staff.displayName,
     hasStaffNameProfile: staff.hasStaffNameProfile === true,
+    email: staff.email,
+    gender: staff.gender,
+    birthdate: staff.birthdate,
     phone: staff.phone,
     roleUuid: staff.roleUuid,
     RoleName: staff.roleName,

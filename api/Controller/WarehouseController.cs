@@ -55,4 +55,8 @@ public sealed class WarehouseController(WarehouseService service) : ControllerBa
     public Task<IActionResult> CancelImport(Guid uuid, CancellationToken cancellationToken) => Service.CancelImport(uuid, cancellationToken);
     [HttpPost("exports/{uuid:guid}/cancel")]
     public Task<IActionResult> CancelExport(Guid uuid, CancellationToken cancellationToken) => Service.CancelExport(uuid, cancellationToken);
+    [HttpPost("imports/{uuid:guid}/reject")]
+    public Task<IActionResult> RejectImport(Guid uuid, CancellationToken cancellationToken) => Service.RejectImport(uuid, cancellationToken);
+    [HttpPost("exports/{uuid:guid}/reject")]
+    public Task<IActionResult> RejectExport(Guid uuid, CancellationToken cancellationToken) => Service.RejectExport(uuid, cancellationToken);
 }

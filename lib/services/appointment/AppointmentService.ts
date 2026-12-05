@@ -88,6 +88,7 @@ export class AppointmentService {
       hospitalUuid: string;
       accountUuid: string;
       date: string;
+      doctorUuid?: string;
     },
     signal?: AbortSignal,
   ) {

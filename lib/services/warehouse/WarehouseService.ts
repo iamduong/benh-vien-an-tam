@@ -4,7 +4,7 @@ import type { ApiResponse } from "@/lib/http/response";
 export type WarehouseProvider = { uuid: string; name: string; address: string; hotline: string; status: "Active" | "InActive"; createdAt: string; updatedAt: string; deletedAt: string | null };
 export type WarehouseMedicine = { uuid: string; name: string; unit: string; price: number };
 export type WarehouseDetail = { medicineUuid: string; medicineName: string; unit: string; quantity: number; price: number };
-export type WarehouseTicket = { uuid: string; providerUuid?: string; providerName?: string; note: string; status: "Pending" | "Confirmed" | "Cancelled"; createdAt: string; updatedAt: string; details: WarehouseDetail[] };
+export type WarehouseTicket = { uuid: string; providerUuid?: string; providerName?: string; note: string; status: "Pending" | "Confirmed" | "Cancelled" | "Rejected"; createdAt: string; updatedAt: string; details: WarehouseDetail[] };
 export type WarehouseInventory = { uuid: string; medicineUuid: string; medicineName: string; unit: string; price: number; quantity: number; minimumQuantity: number; updatedAt: string };
 export type WarehouseOptions = { medicines: WarehouseMedicine[]; providers: Array<{ uuid: string; name: string }> };
 
@@ -25,6 +25,7 @@ class WarehouseService {
   updateExport(uuid: string, payload: { note: string; details: Array<{ medicineUuid: string; quantity: number; price: number }> }) { return httpClient.put(`/warehouse/exports/${uuid}`, payload); }
   confirm(kind: "imports" | "exports", uuid: string) { return httpClient.post(`/warehouse/${kind}/${uuid}/confirm`); }
   cancel(kind: "imports" | "exports", uuid: string) { return httpClient.post(`/warehouse/${kind}/${uuid}/cancel`); }
+  reject(kind: "imports" | "exports", uuid: string) { return httpClient.post(`/warehouse/${kind}/${uuid}/reject`); }
 }
 
 export const warehouseService = new WarehouseService();

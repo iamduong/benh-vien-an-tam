@@ -8,6 +8,9 @@ public sealed class HospitalStaffResponse
     public Guid? DoctorUuid { get; init; }
     public string DisplayName { get; init; } = string.Empty;
     public bool HasStaffNameProfile { get; init; }
+    public string? Email { get; init; }
+    public string? Gender { get; init; }
+    public DateOnly? Birthdate { get; init; }
     public string Phone { get; init; } = string.Empty;
     public Guid RoleUuid { get; init; }
     public string RoleName { get; init; } = string.Empty;

@@ -45,7 +45,7 @@ function parseFilterDate(value: string): Date | null {
   return parsed;
 }
 
-export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
+export function StockMovementScreen({ kind, reviewOnly = false }: { kind: "imports" | "exports"; reviewOnly?: boolean }) {
   const isImport = kind === "imports";
   const { success, error: showError } = useToast();
   const [tickets, setTickets] = useState<WarehouseTicket[]>([]);
@@ -218,15 +218,17 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
   }
 
   async function cancelTicket(ticket: WarehouseTicket) {
-    if (!window.confirm(`Hủy phiếu ${ticketCode(ticket, isImport)}? Thao tác này không thể hoàn tác.`)) return;
+    const action = reviewOnly ? "Từ chối" : "Hủy";
+    if (!window.confirm(`${action} phiếu ${ticketCode(ticket, isImport)}?`)) return;
     setBusy(true);
     try {
-      await warehouseService.cancel(kind, ticket.uuid);
+      if (reviewOnly) await warehouseService.reject(kind, ticket.uuid);
+      else await warehouseService.cancel(kind, ticket.uuid);
       await load();
       setSelectedTicket(null);
-      success("Hủy phiếu thành công", "Đã hủy phiếu đang chờ.");
+      success(`${action} phiếu thành công`, "Số lượng tồn kho được giữ nguyên.");
     } catch {
-      showError("Không thể hủy phiếu", "Dữ liệu có thể đã được thay đổi, vui lòng tải lại.");
+      showError("Không thể cập nhật phiếu", "Vui lòng tải lại danh sách và thử lại.");
     } finally {
       setBusy(false);
     }
@@ -261,29 +263,29 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
     <TicketPill key={`${ticket.uuid}-status`} status={ticket.status} />,
     <div key={`${ticket.uuid}-actions`} className="flex min-w-max flex-wrap gap-1">
       <Button type="button" size="icon-sm" variant="ghost" aria-label="Xem chi tiết" title="Xem chi tiết" onClick={() => setSelectedTicket(ticket)}><Eye /></Button>
-      {ticket.status === "Pending" ? <Button type="button" size="icon-sm" variant="ghost" aria-label="Chỉnh sửa phiếu" title="Chỉnh sửa phiếu" disabled={busy} onClick={() => startEdit(ticket)}><Pencil /></Button> : null}
+      {ticket.status === "Pending" && !reviewOnly ? <Button type="button" size="icon-sm" variant="ghost" aria-label="Chỉnh sửa phiếu" title="Chỉnh sửa phiếu" disabled={busy} onClick={() => startEdit(ticket)}><Pencil /></Button> : null}
       <Button type="button" size="icon-sm" variant="ghost" aria-label="Xuất file PDF" title="Xuất file PDF" onClick={() => printTicket(ticket, isImport)}><FileDown /></Button>
       {ticket.status === "Pending" ? <Button type="button" size="sm" disabled={busy} onClick={() => void confirmTicket(ticket)}><Check />Duyệt</Button> : null}
-      {ticket.status === "Pending" ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void cancelTicket(ticket)}>Hủy</Button> : null}
+      {ticket.status === "Pending" ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void cancelTicket(ticket)}>{reviewOnly ? "Từ chối" : "Hủy"}</Button> : null}
     </div>,
   ]);
 
   return <div className="space-y-6">
-    <PortalPageHeader eyebrow="Nghiệp vụ kho" title={isImport ? "Nhập hàng" : "Xuất hàng"} description={isImport ? "Tạo và quản lý phiếu nhập thuốc. Phiếu đang chờ có thể chỉnh sửa, duyệt hoặc hủy." : "Tạo và quản lý phiếu xuất thuốc. Phiếu đang chờ có thể chỉnh sửa, duyệt hoặc hủy."} actions={<Button onClick={startCreate}>{isImport ? <ArrowDownToLine /> : <ArrowUpFromLine />}{isImport ? "Tạo phiếu nhập" : "Tạo phiếu xuất"}</Button>} />
+    <PortalPageHeader eyebrow="Nghiệp vụ kho" title={isImport ? "Nhập hàng" : "Xuất hàng"} description={reviewOnly ? "Xem, duyệt hoặc từ chối phiếu của chi nhánh." : "Tạo và quản lý phiếu thuốc."} actions={reviewOnly ? undefined : <Button onClick={startCreate}>{isImport ? <ArrowDownToLine /> : <ArrowUpFromLine />}{isImport ? "Tạo phiếu nhập" : "Tạo phiếu xuất"}</Button>} />
     <MetricGrid >
       <MetricCard label="Tổng số phiếu" value={String(tickets.length)} detail={`${filteredTickets.length} phiếu phù hợp bộ lọc`} icon={<ClipboardList className="size-5" />} />
-      <MetricCard label="Chờ xác nhận" value={String(pendingCount)} detail="Có thể chỉnh sửa, duyệt hoặc hủy" tone={pendingCount ? "amber" : "green"} icon={<ClipboardCheck className="size-5" />} />
+      <MetricCard label="Chờ xác nhận" value={String(pendingCount)} detail={reviewOnly ? "Có thể duyệt hoặc từ chối" : "Có thể chỉnh sửa, duyệt hoặc hủy"} tone={pendingCount ? "amber" : "green"} icon={<ClipboardCheck className="size-5" />} />
       <MetricCard label="Hủy" value={String(canceledCount)} detail="Phiếu đã bị hủy" tone="red" icon={<ClipboardX className="size-5" />} />
       <MetricCard label="Giá trị đã xác nhận" value={money.format(confirmedValue)} detail="Đã được ghi nhận vào tồn kho" icon={<CircleDollarSign className="size-5" />} />
     </MetricGrid>
 
     {showForm ? <TicketForm key={editingUuid ?? "new"} isImport={isImport} editing={Boolean(editingUuid)} busy={busy} options={options} inventory={inventory} providerUuid={providerUuid} setProviderUuid={setProviderUuid} note={note} setNote={setNote} lines={lines} setLines={setLines} onCancel={resetForm} onSubmit={saveTicket} /> : null}
-    {selectedTicket ? <TicketDetail ticket={selectedTicket} isImport={isImport} busy={busy} onClose={() => setSelectedTicket(null)} onPrint={() => printTicket(selectedTicket, isImport)} onEdit={selectedTicket.status === "Pending" ? () => startEdit(selectedTicket) : undefined} onConfirm={selectedTicket.status === "Pending" ? () => void confirmTicket(selectedTicket) : undefined} onCancelTicket={selectedTicket.status === "Pending" ? () => void cancelTicket(selectedTicket) : undefined} /> : null}
+    {selectedTicket ? <TicketDetail ticket={selectedTicket} isImport={isImport} busy={busy} onClose={() => setSelectedTicket(null)} onPrint={() => printTicket(selectedTicket, isImport)} onEdit={selectedTicket.status === "Pending" && !reviewOnly ? () => startEdit(selectedTicket) : undefined} onConfirm={selectedTicket.status === "Pending" ? () => void confirmTicket(selectedTicket) : undefined} onCancelTicket={selectedTicket.status === "Pending" ? () => void cancelTicket(selectedTicket) : undefined} cancelLabel={reviewOnly ? "Từ chối" : "Hủy"} /> : null}
     <PortalSection title={`Danh sách phiếu ${isImport ? "nhập" : "xuất"}`} description={`${filteredTickets.length} / ${tickets.length} phiếu`}>
       <form onSubmit={applyFilters} noValidate className="space-y-3 border-b bg-[#fbfdfe] p-4">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 xl:items-end">
           <label className="relative"><span className="sr-only">Tìm phiếu</span><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Mã phiếu, tên thuốc, nhà cung cấp..." className="pl-9" /></label>
-          <FilterSelect label="Trạng thái" value={statusFilter} onChange={setStatusFilter} options={[{ value: "all", label: "Tất cả trạng thái" }, { value: "Pending", label: "Chờ xác nhận" }, { value: "Confirmed", label: "Đã xác nhận" }, { value: "Cancelled", label: "Đã hủy" }]} />
+          <FilterSelect label="Trạng thái" value={statusFilter} onChange={setStatusFilter} options={[{ value: "all", label: "Tất cả trạng thái" }, { value: "Pending", label: "Chờ xác nhận" }, { value: "Confirmed", label: "Đã xác nhận" }, { value: "Rejected", label: "Đã từ chối" }, { value: "Cancelled", label: "Đã hủy" }]} />
           {isImport ? <FilterSelect label="Nhà cung cấp" value={providerFilter} onChange={setProviderFilter} options={[{ value: "all", label: "Tất cả nhà cung cấp" }, ...options.providers.map((item) => ({ value: item.uuid, label: item.name }))]} /> : null}
           <FilterSelect label="Thuốc" value={medicineFilter} onChange={setMedicineFilter} options={[{ value: "all", label: "Tất cả thuốc" }, ...options.medicines.map((item) => ({ value: item.uuid, label: item.name }))]} />
           {!isImport ? <FilterSelect label="Sắp xếp" value={sort} onChange={setSort} options={[{ value: "newest", label: "Mới nhất" }, { value: "oldest", label: "Cũ nhất" }, { value: "total-desc", label: "Giá trị cao → thấp" }, { value: "total-asc", label: "Giá trị thấp → cao" }, { value: "medicine", label: "Tên thuốc A → Z" }, { value: "status", label: "Trạng thái" }]} /> : null}
@@ -330,11 +332,13 @@ export function StockMovementScreen({ kind }: { kind: "imports" | "exports" }) {
           <Button type="submit" className="h-10">Lọc</Button>
         </div>
       </form>
-      {rows.length ? <><PortalTable caption="Phiếu kho" columns={["Mã phiếu", isImport ? "Nhà cung cấp" : "Xuất từ", "Mặt hàng", "Tổng giá trị", "Trạng thái", "Thao tác"]} rows={rows} /><PortalPagination page={safePage} totalItems={filteredTickets.length} onPageChange={setPage} alwaysVisible /></> : <Empty />}
+      {rows.length ? <PortalTable caption="Phiếu kho" columns={["Mã phiếu", isImport ? "Nhà cung cấp" : "Xuất từ", "Mặt hàng", "Tổng giá trị", "Trạng thái", "Thao tác"]} rows={rows} /> : <Empty />}
+      <PortalPagination page={safePage} totalItems={filteredTickets.length} onPageChange={setPage} alwaysVisible />
     </PortalSection>
   </div>;
 }
 
 function TicketPill({ status }: { status: WarehouseTicket["status"] }) {
+  if (status === "Rejected") return <StatusPill tone="red">Đã từ chối</StatusPill>;
   return <StatusPill tone={status === "Confirmed" ? "green" : status === "Cancelled" ? "red" : "amber"}>{status === "Confirmed" ? "Đã xác nhận" : status === "Cancelled" ? "Đã hủy" : "Chờ xác nhận"}</StatusPill>;
 }

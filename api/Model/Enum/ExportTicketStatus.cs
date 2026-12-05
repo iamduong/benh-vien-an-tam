@@ -4,5 +4,6 @@ public enum ExportTicketStatus
 {
     Pending,
     Confirmed,
-    Cancelled
+    Cancelled,
+    Rejected
 }

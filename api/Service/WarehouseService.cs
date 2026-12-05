@@ -58,6 +58,7 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
 
     public async Task<IActionResult> GetInventory(CancellationToken cancellationToken)
     {
+        if (!await CanReadStock(cancellationToken)) return Forbid();
         var hospitalUuid = GetHospitalUuid();
         if (!hospitalUuid.HasValue) return Forbid();
         var items = await (from inventory in dbContext.MedicineInventories.AsNoTracking()
@@ -70,6 +71,7 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
 
     public async Task<IActionResult> GetOptions(CancellationToken cancellationToken)
     {
+        if (!await CanReadStock(cancellationToken)) return Forbid();
         var medicines = await dbContext.Medicines.AsNoTracking().Where(item => item.DeletedAt == null && item.Status == BaseStatus.Active).OrderBy(item => item.Name).Select(item => new { item.Uuid, item.Name, item.Unit, item.Price }).ToListAsync(cancellationToken);
         var providers = await dbContext.Providers.AsNoTracking().Where(item => item.DeletedAt == null && item.Status == ProviderStatus.Active).OrderBy(item => item.Name).Select(item => new { item.Uuid, item.Name }).ToListAsync(cancellationToken);
         return Ok(new { message = "Lấy lựa chọn kho thành công.", data = new { medicines, providers } });
@@ -81,6 +83,7 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
 
     public async Task<IActionResult> CreateImport(CreateImportTicketRequest request, CancellationToken cancellationToken)
     {
+        if (!await CanHandleTicket(true, PermissionAction.Create, cancellationToken)) return Forbid();
         var session = GetSession(); if (session is null) return Forbid();
         if (!await dbContext.Providers.AnyAsync(item => item.Uuid == request.ProviderUuid && item.DeletedAt == null && item.Status == ProviderStatus.Active, cancellationToken)) return BadRequest(new { message = "Nhà cung cấp không hợp lệ." });
         if (!await DetailsAreValid(request.Details, cancellationToken)) return BadRequest(new { message = "Chi tiết nhập hàng không hợp lệ." });
@@ -94,6 +97,7 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
 
     public async Task<IActionResult> CreateExport(CreateExportTicketRequest request, CancellationToken cancellationToken)
     {
+        if (!await CanHandleTicket(false, PermissionAction.Create, cancellationToken)) return Forbid();
         var session = GetSession(); if (session is null) return Forbid();
         if (!await DetailsAreValid(request.Details, cancellationToken)) return BadRequest(new { message = "Chi tiết xuất hàng không hợp lệ." });
         var now = DateTime.UtcNow;
@@ -106,6 +110,7 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
 
     public async Task<IActionResult> UpdateImport(Guid uuid, CreateImportTicketRequest request, CancellationToken cancellationToken)
     {
+        if (!await CanHandleTicket(true, PermissionAction.Update, cancellationToken)) return Forbid();
         var hospitalUuid = GetHospitalUuid();
         if (!hospitalUuid.HasValue) return Forbid();
         if (!await dbContext.Providers.AnyAsync(item => item.Uuid == request.ProviderUuid && item.DeletedAt == null && item.Status == ProviderStatus.Active, cancellationToken))
@@ -141,6 +146,7 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
 
     public async Task<IActionResult> UpdateExport(Guid uuid, CreateExportTicketRequest request, CancellationToken cancellationToken)
     {
+        if (!await CanHandleTicket(false, PermissionAction.Update, cancellationToken)) return Forbid();
         var hospitalUuid = GetHospitalUuid();
         if (!hospitalUuid.HasValue) return Forbid();
         if (!await DetailsAreValid(request.Details, cancellationToken))
@@ -178,9 +184,12 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
     public Task<IActionResult> CancelImport(Guid uuid, CancellationToken cancellationToken) => CancelTicket(uuid, true, cancellationToken);
 
     public Task<IActionResult> CancelExport(Guid uuid, CancellationToken cancellationToken) => CancelTicket(uuid, false, cancellationToken);
+    public Task<IActionResult> RejectImport(Guid uuid, CancellationToken cancellationToken) => CancelTicket(uuid, true, cancellationToken, reject: true);
+    public Task<IActionResult> RejectExport(Guid uuid, CancellationToken cancellationToken) => CancelTicket(uuid, false, cancellationToken, reject: true);
 
     private async Task<IActionResult> GetTickets(bool import, CancellationToken cancellationToken)
     {
+        if (!await CanHandleTicket(import, PermissionAction.Read, cancellationToken)) return Forbid();
         var hospitalUuid = GetHospitalUuid(); if (!hospitalUuid.HasValue) return Forbid();
         if (import)
         {
@@ -193,6 +202,7 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
 
     private async Task<IActionResult> ConfirmTicket(Guid uuid, bool import, CancellationToken cancellationToken)
     {
+        if (!await CanHandleTicket(import, PermissionAction.Update, cancellationToken)) return Forbid();
         var hospitalUuid = GetHospitalUuid(); if (!hospitalUuid.HasValue) return Forbid();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         if (import)
@@ -216,13 +226,36 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
         return Ok(new { message = import ? "Đã xác nhận nhập hàng và cập nhật tồn kho." : "Đã xác nhận xuất hàng và cập nhật tồn kho." });
     }
 
-    private async Task<IActionResult> CancelTicket(Guid uuid, bool import, CancellationToken cancellationToken)
+    private async Task<IActionResult> CancelTicket(Guid uuid, bool import, CancellationToken cancellationToken, bool reject = false)
     {
+        if (!await CanHandleTicket(import, PermissionAction.Update, cancellationToken)) return Forbid();
         var hospitalUuid = GetHospitalUuid(); if (!hospitalUuid.HasValue) return Forbid();
-        if (import) { var item = await dbContext.ImportTickets.FirstOrDefaultAsync(x => x.Uuid == uuid && x.HospitalUuid == hospitalUuid && x.Status == ImportTicketStatus.Pending, cancellationToken); if (item is null) return NotFound(new { message = "Không tìm thấy phiếu nhập đang chờ." }); item.Status = ImportTicketStatus.Cancelled; item.UpdatedAt = DateTime.UtcNow; }
-        else { var item = await dbContext.ExportTickets.FirstOrDefaultAsync(x => x.Uuid == uuid && x.HospitalUuid == hospitalUuid && x.Status == ExportTicketStatus.Pending, cancellationToken); if (item is null) return NotFound(new { message = "Không tìm thấy phiếu xuất đang chờ." }); item.Status = ExportTicketStatus.Cancelled; item.UpdatedAt = DateTime.UtcNow; }
-        await dbContext.SaveChangesAsync(cancellationToken); return Ok(new { message = "Đã hủy phiếu." });
+        if (import)
+        {
+            var item = await dbContext.ImportTickets.FirstOrDefaultAsync(x => x.Uuid == uuid && x.HospitalUuid == hospitalUuid && x.Status == ImportTicketStatus.Pending, cancellationToken);
+            if (item is null) return NotFound(new { message = "Không tìm thấy phiếu nhập đang chờ." });
+            item.Status = reject ? ImportTicketStatus.Rejected : ImportTicketStatus.Cancelled;
+            item.UpdatedAt = DateTime.UtcNow;
+        }
+        else
+        {
+            var item = await dbContext.ExportTickets.FirstOrDefaultAsync(x => x.Uuid == uuid && x.HospitalUuid == hospitalUuid && x.Status == ExportTicketStatus.Pending, cancellationToken);
+            if (item is null) return NotFound(new { message = "Không tìm thấy phiếu xuất đang chờ." });
+            item.Status = reject ? ExportTicketStatus.Rejected : ExportTicketStatus.Cancelled;
+            item.UpdatedAt = DateTime.UtcNow;
+        }
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { message = reject ? "Đã từ chối phiếu." : "Đã hủy phiếu." });
     }
+
+    private Task<bool> CanHandleTicket(bool import, PermissionAction action, CancellationToken cancellationToken) =>
+        action == PermissionAction.Read
+            ? dbContext.HasBranchPermission(User, GetHospitalUuid(), action, cancellationToken, import ? "nhap-hang" : "xuat-hang", "kho-thuoc", "tong-quan-kho")
+            : dbContext.HasBranchPermission(User, GetHospitalUuid(), action, cancellationToken, import ? "nhap-hang" : "xuat-hang", "kho-thuoc");
+
+    private Task<bool> CanReadStock(CancellationToken cancellationToken) =>
+        dbContext.HasBranchPermission(User, GetHospitalUuid(), PermissionAction.Read, cancellationToken,
+            "kho-thuoc", "ton-kho", "nhap-hang", "xuat-hang", "tong-quan-kho");
 
     private async Task ChangeInventory(Guid hospitalUuid, Guid medicineUuid, int change, CancellationToken cancellationToken)
     {
