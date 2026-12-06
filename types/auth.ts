@@ -58,6 +58,8 @@ export type AuthApiDoctorProfile = {
 export type AuthApiStaffProfile = {
   type: "staff";
   accountUuid: string;
+  name: string;
+  avatar: string;
 };
 
 export type AuthApiRole = {

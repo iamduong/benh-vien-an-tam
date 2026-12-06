@@ -16,6 +16,7 @@ public sealed class AppointmentResponse
     public Guid? RoomUuid { get; set; }
     public string DoctorNote { get; set; } = string.Empty;
     public int TotalPrice { get; set; }
+    public int PaidAmount { get; set; }
     public bool IsPaid { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

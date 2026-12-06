@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { PortalPageHeader, PortalSection, StatusPill } from "@/components/internal/portal-ui";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
+import { useToast } from "@/components/toast/toast-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +36,7 @@ type InsuranceState =
   | { status: "error"; message: string };
 
 export function ReceptionCheckinScreen() {
+  const { success, error: showError } = useToast();
   const [date, setDate] = useState(getVietnamToday);
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
@@ -60,21 +62,26 @@ export function ReceptionCheckinScreen() {
       })
       .catch((error: unknown) => {
         if (active && !controller.signal.aborted) {
-          setState({ status: "error", message: getError(error, "Không thể tải danh sách tiếp nhận.") });
+          const errorMessage = getError(error, "Không thể tải danh sách tiếp nhận.");
+          setState({ status: "error", message: errorMessage });
+          showError("Không thể tải danh sách tiếp nhận", errorMessage);
         }
       });
     return () => { active = false; controller.abort(); };
-  }, [attempt, date, submittedQuery]);
+  }, [attempt, date, showError, submittedQuery]);
 
   useEffect(() => {
     const controller = new AbortController();
     receptionService.getQueue(controller.signal)
       .then(setQueue)
-      .catch(() => {
-        if (!controller.signal.aborted) setQueue([]);
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setQueue([]);
+          showError("Không thể tải hàng chờ check-in", getError(error, "Vui lòng thử lại."));
+        }
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, showError]);
 
   const items = useMemo(() => state.status === "success" ? state.items : [], [state]);
 
@@ -101,7 +108,9 @@ export function ReceptionCheckinScreen() {
           : Promise.resolve(null),
       ]);
       if (routingResult.status === "rejected") {
-        setMessage(getError(routingResult.reason, "Không thể tải tình trạng phòng."));
+        const errorMessage = getError(routingResult.reason, "Không thể tải tình trạng phòng.");
+        setMessage(errorMessage);
+        showError("Không thể tải tình trạng phòng", errorMessage);
         return;
       }
       const next = routingResult.value;
@@ -114,16 +123,19 @@ export function ReceptionCheckinScreen() {
             : { status: "idle" },
         );
       } else {
+        const errorMessage = insuranceResult.reason instanceof InsuranceServiceError
+          ? insuranceResult.reason.message
+          : "Không thể xác thực thông tin bảo hiểm y tế.";
         setInsuranceState({
           status: "error",
-          message:
-            insuranceResult.reason instanceof InsuranceServiceError
-              ? insuranceResult.reason.message
-              : "Không thể xác thực thông tin bảo hiểm y tế.",
+          message: errorMessage,
         });
+        showError("Không thể xác thực bảo hiểm y tế", errorMessage);
       }
     } catch (error) {
-      setMessage(getError(error, "Không thể tải thông tin lịch hẹn."));
+      const errorMessage = getError(error, "Không thể tải thông tin lịch hẹn.");
+      setMessage(errorMessage);
+      showError("Không thể tải thông tin lịch hẹn", errorMessage);
     } finally {
       setRoutingLoading(false);
     }
@@ -135,12 +147,16 @@ export function ReceptionCheckinScreen() {
     setMessage("");
     try {
       await receptionService.checkIn(routing.appointment.uuid, selectedRoomUuid);
-      setMessage("Check-in thành công. Người bệnh đã được đưa vào hàng chờ của phòng.");
+      const successMessage = "Người bệnh đã được đưa vào hàng chờ của phòng.";
+      setMessage(`Check-in thành công. ${successMessage}`);
+      success("Check-in thành công", successMessage);
       setRouting(null);
       setSelectedUuid(null);
       setAttempt((value) => value + 1);
     } catch (error) {
-      setMessage(getError(error, "Không thể check-in người bệnh."));
+      const errorMessage = getError(error, "Không thể check-in người bệnh.");
+      setMessage(errorMessage);
+      showError("Không thể check-in người bệnh", errorMessage);
     } finally {
       setSaving(false);
     }

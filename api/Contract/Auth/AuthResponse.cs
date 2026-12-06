@@ -49,7 +49,9 @@ public sealed record AuthAccountResult(
 public abstract record AuthProfileResult;
 
 public sealed record AuthStaffProfileResult(
-    Guid AccountUuid
+    Guid AccountUuid,
+    string Name,
+    string Avatar
 ) : AuthProfileResult;
 
 public sealed record AuthPatientProfileResult(

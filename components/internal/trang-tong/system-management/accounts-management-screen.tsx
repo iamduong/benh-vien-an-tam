@@ -7,7 +7,6 @@ import {
   Search,
   ShieldAlert,
   Stethoscope,
-  Trash2,
   UsersRound,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -39,8 +38,6 @@ import {
   type AdminAccountOptions,
 } from "@/lib/services/account/AdminAccountService";
 import { AccessScope, BaseStatus, Gender } from "@/types/models";
-
-type RecordFilter = "active" | "deleted" | "all";
 
 type AccountView = Omit<AdminAccountItem, "createdAt" | "updatedAt" | "deletedAt"> & {
   createdAt: Date;
@@ -74,8 +71,8 @@ const emptyOptions: AdminAccountOptions = { roles: [], hospitals: [] };
 const defaultFilters = {
   query: "",
   roleUuid: "all",
+  hospitalUuid: "all",
   status: "all",
-  recordFilter: "active" as RecordFilter,
 };
 const dateTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short",
@@ -140,18 +137,15 @@ export function AccountsManagementScreen() {
   }, [showError]);
 
   const activeAccounts = accounts.filter((account) => !isDeleted(account));
-  const deletedAccounts = accounts.filter(isDeleted);
-  const { query, roleUuid, status, recordFilter } = filters;
+  const { query, roleUuid, hospitalUuid, status } = filters;
   const normalizedQuery = query.trim().toLocaleLowerCase("vi");
-  const filteredAccounts = accounts.filter((account) => {
-    const searchText = `${account.phone} ${account.uuid} ${account.roleName ?? ""} ${account.hospitalName ?? "Toàn hệ thống"}`.toLocaleLowerCase("vi");
-    const matchesRecord = recordFilter === "all" ||
-      (recordFilter === "deleted" ? isDeleted(account) : !isDeleted(account));
+  const filteredAccounts = activeAccounts.filter((account) => {
+    const searchText = `${account.phone} ${account.roleName ?? ""} ${account.hospitalName ?? "Toàn hệ thống"}`.toLocaleLowerCase("vi");
 
     return (!normalizedQuery || searchText.includes(normalizedQuery)) &&
       (roleUuid === "all" || account.roleUuid === roleUuid) &&
-      (status === "all" || account.status === status) &&
-      matchesRecord;
+      (hospitalUuid === "all" || account.hospitalUuid === hospitalUuid) &&
+      (status === "all" || account.status === status);
   });
   const totalPages = Math.max(1, Math.ceil(filteredAccounts.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -308,20 +302,15 @@ export function AccountsManagementScreen() {
     : undefined;
 
   const rows = paginatedAccounts.map((account) => {
-    const deleted = isDeleted(account);
     const enabled = account.status === BaseStatus.Active;
     return [
       <div key={`${account.uuid}-identity`}>
         <p>{account.phone}</p>
-        <p className="mt-1 font-mono text-xs font-normal text-muted-foreground">{account.uuid.slice(0, 8)}</p>
       </div>,
       <StatusPill key={`${account.uuid}-role`} tone={account.roleIsDoctor ? "blue" : "purple"}>{account.roleName ?? "Chưa gán role"}</StatusPill>,
       account.hospitalName ?? "Toàn hệ thống",
       account.email || <span className="text-muted-foreground">Chưa có email</span>,
-      deleted ? (
-        <StatusPill key={`${account.uuid}-status`} tone="red">Đã xóa</StatusPill>
-      ) : (
-        <div key={`${account.uuid}-status`} className="flex items-center gap-2 whitespace-nowrap">
+      <div key={`${account.uuid}-status`} className="flex items-center whitespace-nowrap">
           <Switch.Root
             aria-label={`Trạng thái hoạt động của tài khoản ${account.phone}`}
             checked={enabled}
@@ -331,14 +320,10 @@ export function AccountsManagementScreen() {
           >
             <Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" />
           </Switch.Root>
-          <span aria-hidden="true" className="text-xs text-muted-foreground">
-            {enabled ? "Hoạt động" : "Vô hiệu hóa"}
-          </span>
-        </div>
-      ),
+        </div>,
       dateTimeFormatter.format(account.updatedAt),
       <div key={`${account.uuid}-actions`} className="flex justify-center">
-        {!deleted ? <Button type="button" size="icon-sm" variant="ghost" aria-label={`Sửa ${account.phone}`} disabled={submitting} onClick={() => openEdit(account)}><Pencil /></Button> : null}
+        <Button type="button" size="sm" variant="outline" aria-label={`Sửa ${account.phone}`} disabled={submitting} onClick={() => openEdit(account)}><Pencil />Sửa</Button>
       </div>,
     ];
   });
@@ -349,8 +334,7 @@ export function AccountsManagementScreen() {
       <MetricGrid>
         <MetricCard label="Đang quản lý" value={String(activeAccounts.length)} detail={`${activeAccounts.filter((item) => item.status === BaseStatus.Active).length} tài khoản hoạt động`} icon={<UsersRound className="size-5" />} />
         <MetricCard label="Role đang dùng" value={String(new Set(activeAccounts.map((item) => item.roleUuid)).size)} detail={`${options.roles.length} role đã cấu hình`} icon={<ShieldAlert className="size-5" />} tone="cyan" />
-        <MetricCard label="Bác sĩ" value={String(activeAccounts.filter((item) => item.roleIsDoctor).length)} detail="Chỉ tính bản ghi chưa xóa" icon={<Stethoscope className="size-5" />} tone="green" />
-        <MetricCard label="Đã xóa" value={String(deletedAccounts.length)} detail="Có thể khôi phục bất kỳ lúc nào" icon={<Trash2 className="size-5" />} tone="red" />
+         <MetricCard label="Bác sĩ" value={String(activeAccounts.filter((item) => item.roleIsDoctor).length)} detail="Theo danh sách hiện hành" icon={<Stethoscope className="size-5" />} tone="green" />
       </MetricGrid>
       <PortalSection title="Danh sách tài khoản" description={`${filteredAccounts.length} kết quả theo bộ lọc hiện tại`}>
         <form
@@ -367,31 +351,35 @@ export function AccountsManagementScreen() {
             setPage(1);
           }}
         >
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <label className="relative min-w-0 flex-1 lg:max-w-sm">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(16rem,1.6fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(13rem,1.25fr)_auto]">
+            <label className="relative min-w-0">
               <span className="sr-only">Tìm tài khoản</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={filterDraft.query} onChange={(event) => setFilterDraft({ ...filterDraft, query: event.target.value })} placeholder="Tìm số điện thoại, mã hoặc cơ sở" className="h-9 pl-9" />
+               <Input value={filterDraft.query} onChange={(event) => setFilterDraft({ ...filterDraft, query: event.target.value })} placeholder="Tìm số điện thoại hoặc role" className="h-9 w-full pl-9" />
             </label>
-            <select aria-label="Lọc theo role" value={filterDraft.roleUuid} onChange={(event) => setFilterDraft({ ...filterDraft, roleUuid: event.target.value })} className="h-9 rounded-md border bg-white px-3 text-sm">
+            <select aria-label="Lọc theo role" value={filterDraft.roleUuid} onChange={(event) => setFilterDraft({ ...filterDraft, roleUuid: event.target.value })} className="h-9 w-full rounded-md border bg-white px-3 text-sm">
               <option value="all">Tất cả role</option>
               {options.roles.map((role) => <option key={role.uuid} value={role.uuid}>{role.name}</option>)}
             </select>
-            <select aria-label="Lọc theo trạng thái tài khoản" value={filterDraft.status} onChange={(event) => setFilterDraft({ ...filterDraft, status: event.target.value })} className="h-9 rounded-md border bg-white px-3 text-sm">
+            <select aria-label="Lọc theo trạng thái tài khoản" value={filterDraft.status} onChange={(event) => setFilterDraft({ ...filterDraft, status: event.target.value })} className="h-9 w-full rounded-md border bg-white px-3 text-sm">
               <option value="all">Mọi trạng thái</option>
               <option value={BaseStatus.Active}>Hoạt động</option>
               <option value={BaseStatus.InActive}>Vô hiệu hóa</option>
             </select>
-            <div className="flex gap-2">
-              <Button type="submit">Lọc</Button>
-              <Button type="reset" variant="outline">Đặt lại</Button>
+            <select aria-label="Lọc theo bệnh viện" value={filterDraft.hospitalUuid} onChange={(event) => setFilterDraft({ ...filterDraft, hospitalUuid: event.target.value })} className="h-9 w-full rounded-md border bg-white px-3 text-sm">
+              <option value="all">Tất cả bệnh viện</option>
+              {options.hospitals.map((hospital) => <option key={hospital.uuid} value={hospital.uuid}>{hospital.name}</option>)}
+            </select>
+            <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+              <Button type="submit" className="flex-1 lg:flex-none">Lọc</Button>
+              <Button type="reset" variant="outline" className="flex-1 lg:flex-none">Đặt lại</Button>
             </div>
           </div>
         </form>
         {rows.length > 0 ? (
           <>
-            <PortalTable caption="Danh sách tài khoản hệ thống" columns={["Tài khoản", "Role", "Chi nhánh", "Email", "Trạng thái", "Cập nhật", "Thao tác"]} rows={rows} />
-            <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredAccounts.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} />
+            <PortalTable caption="Danh sách tài khoản hệ thống" columns={["Tài khoản/Số điện thoại", "Quyền", "Chi nhánh", "Email", "Trạng thái", "Cập nhật", "Thao tác"]} rows={rows} />
+            <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredAccounts.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} alwaysVisible />
           </>
         ) : (
           <p className="p-8 text-center text-sm text-muted-foreground">Không có tài khoản phù hợp với bộ lọc.</p>

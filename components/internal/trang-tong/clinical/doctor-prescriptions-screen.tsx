@@ -1,7 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { Activity, CheckCircle2, Clock3, Eye, Loader2, Pill, Plus, Search, ShieldCheck } from "lucide-react";
+import { Activity, CheckCircle2, Clock3, Eye, Loader2, Pill, Search, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -16,14 +16,6 @@ import {
 } from "@/components/internal/portal-ui";
 import { useToast } from "@/components/toast/toast-context";
 import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { getVietnamToday } from "@/lib/booking/working-hours";
 import { prescriptionDocService } from "@/lib/services/prescription/PrescriptionDocService";
@@ -117,9 +109,6 @@ export function DoctorPrescriptionsScreen() {
     const [detailLoading, setDetailLoading] = useState(false);
     const [detailError, setDetailError] = useState<string | null>(null);
     const detailAbortRef = useRef<AbortController | null>(null);
-
-    // Dialog thông báo thêm đơn thuốc
-    const [isAddPromptOpen, setIsAddPromptOpen] = useState(false);
 
     const load = useCallback(
         async (
@@ -267,11 +256,6 @@ export function DoctorPrescriptionsScreen() {
         }
     };
 
-    const handleNavigateToSchedule = () => {
-        setIsAddPromptOpen(false);
-        router.push("/noi-bo/trang-tong/lich-kham");
-    };
-
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     const safePage = Math.min(page, totalPages);
 
@@ -289,9 +273,6 @@ export function DoctorPrescriptionsScreen() {
         const insuranceCode = item.insuranceCode?.trim();
 
         return [
-            <span key={`${item.uuid}-code`} className="font-mono font-semibold text-[#173b57]">
-                {item.rxCode}
-            </span>,
             <span key={`${item.uuid}-patient`} className="font-medium text-foreground">
                 {item.patientName}
             </span>,
@@ -308,6 +289,19 @@ export function DoctorPrescriptionsScreen() {
                     Không có
                 </span>
             ),
+            <span
+                key={`${item.uuid}-note`}
+                className="max-w-52 truncate text-sm text-muted-foreground"
+                title={item.note || "Không có ghi chú"}
+            >
+                {item.note || "—"}
+            </span>,
+            <span key={`${item.uuid}-quantity`} className="text-center font-medium">
+                {item.totalQuantity ?? item.medicineCount}
+            </span>,
+            <span key={`${item.uuid}-amount`} className="whitespace-nowrap text-right font-medium">
+                {(item.totalAmount ?? 0).toLocaleString("vi-VN")} đ
+            </span>,
             <StatusPill key={`${item.uuid}-status`} tone={statusToneMap[item.status] || "amber"}>
                 {statusLabelMap[item.status] || item.status}
             </StatusPill>,
@@ -323,7 +317,7 @@ export function DoctorPrescriptionsScreen() {
                     onClick={() => void handleOpenDetail(item.uuid)}
                 >
                     <Eye className="size-4" aria-hidden="true" />
-                    Xem chi tiết
+                    Chi tiết
                 </Button>
             </div>,
         ];
@@ -335,12 +329,6 @@ export function DoctorPrescriptionsScreen() {
                 eyebrow="Đơn do tôi kê"
                 title="Đơn thuốc"
                 description="Quản lý đơn thuốc thuộc các ca được phân công; đơn đã thanh toán chỉ được xem."
-                actions={
-                    <Button type="button" onClick={() => setIsAddPromptOpen(true)}>
-                        <Plus className="size-4" aria-hidden="true" />
-                        Thêm đơn thuốc
-                    </Button>
-                }
             />
 
             <MetricGrid>
@@ -390,7 +378,7 @@ export function DoctorPrescriptionsScreen() {
                 description={listLoading ? "Đang tải danh sách đơn thuốc..." : `${totalItems} đơn thuốc`}
             >
                 <form onSubmit={applyFilters} noValidate className="space-y-3 border-b bg-[#fbfdfe] p-4">
-                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 xl:items-end">
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5 xl:items-end">
                         <label className="relative">
                             <span className="sr-only">Tìm đơn thuốc</span>
                             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -451,6 +439,15 @@ export function DoctorPrescriptionsScreen() {
                                 }}
                             />
                         </label>
+
+                        <div className="flex items-end justify-end gap-2">
+                            <Button type="button" variant="outline" className="h-10" onClick={resetFilters}>
+                                Đặt lại
+                            </Button>
+                            <Button type="submit" className="h-10">
+                                Lọc
+                            </Button>
+                        </div>
                     </div>
 
                     {filterError ? (
@@ -462,14 +459,6 @@ export function DoctorPrescriptionsScreen() {
                         </p>
                     ) : null}
 
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                        <Button type="button" variant="outline" className="h-10" onClick={resetFilters}>
-                            Đặt lại
-                        </Button>
-                        <Button type="submit" className="h-10">
-                            Lọc
-                        </Button>
-                    </div>
                 </form>
 
                 {listLoading ? (
@@ -484,9 +473,11 @@ export function DoctorPrescriptionsScreen() {
                         <PortalTable
                             caption="Đơn thuốc của bác sĩ"
                             columns={[
-                                "Mã đơn",
                                 "Bệnh nhân",
                                 "BHYT",
+                                "Ghi chú bác sĩ",
+                                "Số lượng thuốc",
+                                "Tổng tiền",
                                 "Trạng thái",
                                 "Ngày kê đơn",
                                 "Thao tác",
@@ -539,29 +530,6 @@ export function DoctorPrescriptionsScreen() {
                 }}
             />
 
-            {/* Thông báo chọn ca khám khi nhấn Thêm đơn thuốc */}
-            <Dialog open={isAddPromptOpen} onOpenChange={setIsAddPromptOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Thông báo</DialogTitle>
-                        <DialogDescription>
-                            Vui lòng chọn ca khám để tiến hành kê đơn thuốc.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setIsAddPromptOpen(false)}
-                        >
-                            Hủy
-                        </Button>
-                        <Button type="button" onClick={handleNavigateToSchedule}>
-                            OK
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </div>
     );
 }

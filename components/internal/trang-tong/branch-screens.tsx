@@ -49,8 +49,6 @@ import { HospitalWorkingScreen } from "@/components/internal/trang-tong/working-
 import { DoctorShiftAssignmentScreen } from "@/components/internal/trang-tong/doctor-shift-assignment-screen";
 import { HospitalReviewsScreen } from "@/components/internal/trang-tong/hospital-reviews-screen";
 import { BranchAppointmentsScreen } from "@/components/internal/trang-tong/branch-appointments-screen";
-import { InventoryListScreen } from "@/components/internal/trang-tong/warehouse-management";
-import { StockMovementScreen } from "@/components/internal/trang-tong/warehouse-management/screens/stock-movement-screen";
 import { markdownToPlainText } from "@/lib/format";
 import {
   hospitalService,
@@ -96,7 +94,6 @@ export function BranchScreens({ slug }: { slug: string }) {
     case "nhan-su": return <StaffAccountsScreen />;
     case "lich-hen": return <HospitalAppointmentsScreen />;
     case "don-thuoc": return <HospitalPrescriptionsScreen />;
-    case "kho-thuoc": return <BranchWarehouseScreen />;
     case "danh-gia": return <HospitalReviewsScreen />;
     case "bao-cao": return <HospitalReportsScreen />;
     case "nhat-ky": return <HospitalAuditScreen />;
@@ -112,23 +109,6 @@ function HospitalDashboard() {
       title="Tổng quan chi nhánh"
       description="Chưa có API tổng hợp dashboard vận hành chi nhánh."
     />
-  );
-}
-
-function BranchWarehouseScreen() {
-  const [section, setSection] = useState<"inventory" | "imports" | "exports">("inventory");
-  const sections = { inventory: "Tồn kho", imports: "Phiếu nhập", exports: "Phiếu xuất" } as const;
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Kho thuốc chi nhánh">
-        {(["inventory", "imports", "exports"] as const).map((item) => (
-          <Button key={item} type="button" variant={item === section ? "default" : "outline"} aria-pressed={item === section} onClick={() => setSection(item)}>
-            {sections[item]}
-          </Button>
-        ))}
-      </div>
-      {section === "inventory" ? <InventoryListScreen /> : <StockMovementScreen key={section} kind={section} reviewOnly />}
-    </div>
   );
 }
 
@@ -1611,10 +1591,10 @@ function StaffAccountsScreen() {
     formatHospitalDate(member.updatedAt),
     <div key={`${member.accountUuid}-actions`} className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant="outline" onClick={() => setViewingAccountUuid(member.accountUuid)}>
-        <Eye />Xem chi tiết
+         <Eye />Chi tiết
       </Button>
       {canUpdate ? (
-        <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => editStaff(member)}>Chỉnh sửa</Button>
+         <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => editStaff(member)}><Pencil />Sửa</Button>
       ) : null}
     </div>,
   ]);

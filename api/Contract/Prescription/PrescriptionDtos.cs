@@ -37,8 +37,10 @@ public class PrescriptionListResponse
     public string PatientName { get; set; } = null!;
     public string PatientMedicalCode { get; set; } = null!;
     public string? InsuranceCode { get; set; }
+    public string Note { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public int MedicineCount { get; set; }
+    public int TotalQuantity { get; set; }
     public int TotalAmount { get; set; }
     public string Status { get; set; } = null!;
 }

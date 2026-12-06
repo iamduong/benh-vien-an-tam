@@ -90,6 +90,9 @@ type AppointmentViewBase = {
   medicalCode: string;
   appointmentAt: Date;
   status: AppointmentStatus;
+  totalPrice: number;
+  paidAmount: number;
+  isPaid: boolean;
   accountUuid: string;
   hospitalUuid: string;
   roomUuid: string;
@@ -104,7 +107,7 @@ export type Appointment = AppointmentViewBase & {
 };
 
 export type AppointmentConfirmation = {
-  type: BookingType;
+  type?: BookingType;
   appointment: Appointment;
   targetName: string;
   hospitalName: string;
@@ -122,6 +125,7 @@ export type AppointmentPresentation = AppointmentConfirmation & {
 export type AppointmentMedicalService = {
   uuid: string;
   name: string;
+  slug: string;
   description?: string | null;
   price?: number | null;
   status?: string | null;

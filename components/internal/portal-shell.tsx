@@ -90,8 +90,11 @@ export type PortalNavigationGroup = {
 export function PortalShell({ portal, children, navigationGroups }: PortalShellProps) {
   const [groups, setGroups] = useState<PortalNavigationGroup[]>(navigationGroups);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const { logout } = useAuth();
+  const { logout, managementSession } = useAuth();
   const router = useRouter();
+  const accountName = getManagementAccountName(managementSession);
+  const accountInitials = getInitials(accountName);
+  const accountSubtitle = managementSession?.role.name || "Tài khoản nội bộ";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -139,13 +142,13 @@ export function PortalShell({ portal, children, navigationGroups }: PortalShellP
               <p className="truncate text-xs text-muted-foreground">{portal.context}</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-sm font-semibold">Nguyễn Minh Anh</p>
-              <p className="text-xs text-muted-foreground">Tài khoản nội bộ</p>
-            </div>
+            <div className="flex items-center gap-3">
+              <div className="hidden text-right sm:block">
+                <p className="text-sm font-semibold">{accountName}</p>
+                <p className="text-xs text-muted-foreground">{accountSubtitle}</p>
+              </div>
             <span className="flex size-9 items-center justify-center rounded-full bg-[#e1f3fa] text-sm font-bold text-primary">
-              MA
+              {accountInitials}
             </span>
             <button
               type="button"
@@ -164,6 +167,19 @@ export function PortalShell({ portal, children, navigationGroups }: PortalShellP
       </div>
     </div>
   );
+}
+
+function getManagementAccountName(session: ReturnType<typeof useAuth>["managementSession"]) {
+  if (session?.profile.type === "doctor") return session.profile.name;
+  if (session?.profile.type === "staff" && session.profile.name) return session.profile.name;
+  return session?.account.phone || "Tài khoản nội bộ";
+}
+
+function getInitials(value: string) {
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "ND";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
 }
 
 function PortalBrand() {

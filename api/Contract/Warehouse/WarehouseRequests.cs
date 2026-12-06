@@ -7,7 +7,7 @@ public sealed class ProviderRequest
 {
     [Required, StringLength(200, MinimumLength = 2)] public string Name { get; init; } = string.Empty;
     [Required, StringLength(500, MinimumLength = 5)] public string Address { get; init; } = string.Empty;
-    [Required, StringLength(20, MinimumLength = 8)] public string Hotline { get; init; } = string.Empty;
+    [Required, RegularExpression(@"^\d{10,16}$", ErrorMessage = "Số điện thoại phải gồm từ 10 đến 16 chữ số.")] public string Hotline { get; init; } = string.Empty;
     public ProviderStatus Status { get; init; } = ProviderStatus.Active;
 }
 

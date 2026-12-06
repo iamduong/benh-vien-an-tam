@@ -7,6 +7,7 @@ import {
     FlaskConical,
     Play,
     Plus,
+    Search,
     Save,
 } from "lucide-react";
 import Link from "next/link";
@@ -27,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getVietnamDateTimeParts } from "@/lib/booking/working-hours";
+import { getMedicineUnitLabel } from "@/lib/medicine-units";
 import { doctorAppointmentService } from "@/lib/services/appointment/doctorAppointmentService";
 import { clinicalExaminationService } from "@/lib/services/appointment/clinicalExaminationService";
 import { prescriptionService } from "@/lib/services/appointment/prescriptionService";
@@ -84,6 +86,7 @@ const prescriptionStatusLabelMap: Record<string, string> = {
 
 export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
     const [isSavingPrescription, setIsSavingPrescription] = useState(false);
+    const [activeFunction, setActiveFunction] = useState<"prescription" | "services">("services");
     const router = useRouter();
     const { success, error: showError } = useToast();
     const [state, setState] = useState<DetailState>({ status: "loading" });
@@ -204,6 +207,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
 
     const item = state.item;
     const dateTime = formatDateTime(item.appointmentAt);
+    const displayedMedicines = medicineSearch.trim() ? searchedMedicines : item.availableMedicines;
 
     const isCheckedIn = item.status === "CheckedIn";
     const isInProgress = item.status === "InProgress";
@@ -308,7 +312,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
     }
 
     return (
-        <div className="space-y-6 max-w-5xl mx-auto" >
+        <div className="w-full max-w-none space-y-6" >
             <Link
                 href="/noi-bo/trang-tong/lich-kham"
                 className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2")
@@ -317,32 +321,16 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                 <ArrowLeft aria-hidden="true" /> Lịch khám của tôi
             </Link>
 
-            < PortalPageHeader
+            <PortalPageHeader
                 eyebrow="Chi tiết ca khám"
                 title={item.patientName}
                 description="Lịch được phân công trực tiếp cho bạn."
-                actions={
-                    isCheckedIn ? (
-                        <>
-                            <PortalAction variant="default" onClick={handleStartAppointment} >
-                                <Play className="size-4 mr-1" /> Bắt đầu ca khám
-                            </PortalAction>
-                            < PortalAction onClick={handleCancelAppointment} > Hủy ca </PortalAction>
-                        </>
-                    ) : isInProgress ? (
-                        <>
-                            <PortalAction onClick={handleCancelAppointment} > Hủy ca </PortalAction>
-                            < PortalAction variant="default" onClick={handleCompleteAppointment} >
-                                <CheckCircle2 className="size-4 mr-1" /> Hoàn thành ca
-                            </PortalAction>
-                        </>
-                    ) : null
-                }
             />
 
-            < div className="space-y-6" >
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.85fr)]">
+                <div className="space-y-6 lg:col-start-2 lg:row-start-1">
                 {/* 1. Thông tin lượt khám */}
-                < PortalSection title="Thông tin lượt khám" >
+                <PortalSection title="Thông tin lượt khám">
                     <DetailGrid>
                         <DetailItem label="Thời gian" value={`${dateTime.time} · ${dateTime.date}`} />
                         < DetailItem label="Phòng" value={item.roomName} />
@@ -358,7 +346,26 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                     </DetailGrid>
                 </PortalSection>
 
-                <PortalSection title="Thông tin bệnh nhân">
+                <PortalSection
+                    title="Thông tin bệnh nhân"
+                    action={
+                        isCheckedIn ? (
+                            <div className="flex flex-wrap gap-2">
+                                <PortalAction variant="default" onClick={handleStartAppointment}>
+                                    <Play className="size-4" /> Bắt đầu ca khám
+                                </PortalAction>
+                                <PortalAction onClick={handleCancelAppointment}>Hủy ca</PortalAction>
+                            </div>
+                        ) : isInProgress ? (
+                            <div className="flex flex-wrap gap-2">
+                                <PortalAction onClick={handleCancelAppointment}>Hủy ca</PortalAction>
+                                <PortalAction variant="default" onClick={handleCompleteAppointment}>
+                                    <CheckCircle2 className="size-4" /> Hoàn thành ca
+                                </PortalAction>
+                            </div>
+                        ) : null
+                    }
+                >
                     <DetailGrid>
                         <DetailItem label="Họ và tên" value={item.patientName} />
                         <DetailItem label="Giới tính" value={genderLabel(item.gender)} />
@@ -367,10 +374,27 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                         <DetailItem label="Ghi chú đặt lịch" value={item.note || "Không có ghi chú"} />
                     </DetailGrid>
                 </PortalSection>
+                </div>
 
+                <div className="space-y-6 lg:col-start-1 lg:row-start-1">
+                <PortalSection
+                    title="Chức năng"
+                >
+                    <nav className="flex flex-wrap gap-2 border-b bg-[#fbfdfe] p-4" aria-label="Chức năng ca khám">
+                        <Button type="button" variant={activeFunction === "prescription" ? "default" : "outline"} onClick={() => setActiveFunction("prescription")}>
+                            Kê thuốc
+                        </Button>
+                        <Button type="button" variant={activeFunction === "services" ? "default" : "outline"} onClick={() => setActiveFunction("services")}>
+                            Chỉ định khám
+                        </Button>
+                    </nav>
+                </PortalSection>
+
+                {activeFunction === "services" ? (<>
                 {/* 2. Dịch vụ khám được chỉ định */}
                 <PortalSection
                     title="Dịch vụ khám được chỉ định"
+                    className="lg:col-start-1"
                     description="Theo dõi kết quả X-quang, nội soi, xét nghiệm và các dịch vụ cận lâm sàng."
                 >
                     <div className="space-y-4 p-5" >
@@ -432,6 +456,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                 {/* 3. Thông tin chẩn đoán */}
                 <PortalSection
                     title="Thông tin chẩn đoán"
+                    className="lg:col-start-1"
                     description="Ghi nhận kết luận chẩn đoán bệnh cho bệnh nhân."
                 >
                     <div className="p-5 space-y-3" >
@@ -453,12 +478,14 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                         )}
                     </div>
                 </PortalSection>
+                </>) : (<>
 
                 {/* 4. Đơn thuốc đang kê (Hiển thị khi đã hoàn thành) */}
                 {
                     isDone && (
                         <PortalSection
                             title="Đơn thuốc đang kê"
+                            className="lg:col-start-1"
                             description="Danh sách các loại thuốc đã được thêm vào đơn, kèm trạng thái và ghi chú."
                         >
                             <div className="p-5 space-y-4" >
@@ -492,9 +519,9 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                                                             <tr key={idx} className="hover:bg-slate-50/80" >
                                                                 <td className="px-4 py-3 font-medium text-slate-800" > {pItem.medicineName} </td>
                                                                 < td className="px-3 py-3 text-center font-semibold text-slate-800" > {pItem.quantity} </td>
-                                                                < td className="px-3 py-3 text-center text-xs" > {pItem.unit} </td>
+                                                                 < td className="px-3 py-3 text-center text-xs" > {getMedicineUnitLabel(pItem.unit)} </td>
                                                                 < td className="px-4 py-3 text-xs text-slate-600" >
-                                                                    <div>{pItem.quantityPerDose} {pItem.unit} / lần × {pItem.dosesPerDay} lần / ngày({pItem.duration} ngày) </div>
+                                                                     <div>{pItem.quantityPerDose} {getMedicineUnitLabel(pItem.unit)} / lần × {pItem.dosesPerDay} lần / ngày({pItem.duration} ngày) </div>
                                                                     < div className="italic text-slate-500 mt-0.5" > HD: {pItem.note} </div>
                                                                 </td>
                                                                 {prescriptionStatus === "Unpaid" && (
@@ -533,7 +560,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                                     prescriptionStatus === "Unpaid" && (
                                         <div className="flex justify-end pt-2" >
                                             <PortalAction variant="default" onClick={handleSavePrescription} >
-                                                <Save /> Lưu đơn thuốc
+                                                <Save />
                                                 {isSavingPrescription ? "Đang lưu..." : "Lưu đơn thuốc"}
                                             </PortalAction>
                                         </div>
@@ -548,42 +575,66 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                     isDone && prescriptionStatus === "Unpaid" && (
                         <PortalSection
                             title="Kê đơn cho ca khám"
+                            className="lg:col-start-1"
                             description="Tìm kiếm và thêm thuốc vào danh sách đơn thuốc."
                         >
                             <div className="space-y-5 p-5" >
-                                <div className="relative space-y-2" ref={dropdownRef} >
-                                    <Label>Tìm kiếm thuốc </Label>
-                                    < Input
-                                        placeholder="Nhập tên thuốc để tìm kiếm và chọn nhanh..."
-                                        value={medicineSearch}
-                                        onChange={(e) => {
-                                            setMedicineSearch(e.target.value);
-                                            setShowDropdown(true);
-                                        }
-                                        }
-                                        onFocus={() => setShowDropdown(true)}
-                                    />
-                                    {
-                                        showDropdown && searchedMedicines.length > 0 && (
-                                            <div className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-white shadow-lg" >
-                                                {
-                                                    searchedMedicines.map((med) => (
-                                                        <div
-                                                            key={med.uuid}
-                                                            className="cursor-pointer px-3 py-2.5 text-sm hover:bg-slate-100 transition-colors border-b last:border-b-0"
-                                                            onClick={() => {
-                                                                setSelectedMedicine(med);
-                                                                setMedicineSearch(med.name);
-                                                                setShowDropdown(false);
-                                                            }
-                                                            }
-                                                        >
-                                                            <div className="font-medium text-slate-800" > {med.name} </div>
-                                                            < div className="text-xs text-muted-foreground" > Đơn vị: {String(med.unit ?? "Viên")} </div>
-                                                        </div>
+                                <div className="relative space-y-2" ref={dropdownRef}>
+                                    <Label htmlFor="case-medicine-search">Tìm kiếm thuốc</Label>
+                                    <div className="relative">
+                                        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                                        <Input
+                                            id="case-medicine-search"
+                                            role="combobox"
+                                            aria-expanded={showDropdown}
+                                            aria-autocomplete="list"
+                                            aria-controls="case-medicine-dropdown"
+                                            placeholder="Nhập tên thuốc để tìm kiếm..."
+                                            value={medicineSearch}
+                                            className="pl-9"
+                                            onChange={(event) => {
+                                                setMedicineSearch(event.target.value);
+                                                setShowDropdown(true);
+                                            }}
+                                            onFocus={() => setShowDropdown(true)}
+                                        />
+                                    </div>
+                                    {showDropdown ? (
+                                        <div
+                                            id="case-medicine-dropdown"
+                                            role="listbox"
+                                            className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-md border bg-white p-2 shadow-lg"
+                                        >
+                                            {displayedMedicines.length ? (
+                                                <ul className="divide-y">
+                                                    {displayedMedicines.map((med) => (
+                                                        <li key={med.uuid}>
+                                                            <button
+                                                                type="button"
+                                                                role="option"
+                                                                aria-selected={selectedMedicine?.uuid === med.uuid}
+                                                                onClick={() => {
+                                                                    setSelectedMedicine(med);
+                                                                    setMedicineSearch(med.name);
+                                                                    setShowDropdown(false);
+                                                                }}
+                                                                className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-[#f6f9fb]"
+                                                            >
+                                                                <span className="min-w-0">
+                                                                    <span className="block truncate font-medium text-[#173b57]">{med.name}</span>
+                                                                    <span className="mt-0.5 block text-xs text-muted-foreground">Đơn vị: {getMedicineUnitLabel(String(med.unit ?? "Other"))}</span>
+                                                                </span>
+                                                            </button>
+                                                        </li>
                                                     ))}
-                                            </div>
-                                        )}
+                                                </ul>
+                                            ) : medicineSearch.trim() ? (
+                                                <p className="px-3 py-2 text-sm text-muted-foreground">Không tìm thấy thuốc phù hợp</p>
+                                            ) : (
+                                                <p className="px-3 py-2 text-sm text-muted-foreground">Nhập tên thuốc để tìm kiếm</p>
+                                            )}
+                                        </div>
+                                    ) : null}
                                 </div>
 
                                 < div className="grid gap-4 sm:grid-cols-[1fr_7rem_7rem]" >
@@ -607,7 +658,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                                     < div className="space-y-2" >
                                         <Label>Đơn vị </Label>
                                         < Input
-                                            value={selectedMedicine ? String(selectedMedicine.unit ?? "Viên") : ""}
+                                             value={selectedMedicine ? getMedicineUnitLabel(String(selectedMedicine.unit ?? "Other")) : ""}
                                             readOnly
                                             placeholder="—"
                                             className="bg-slate-50 text-slate-700 cursor-not-allowed"
@@ -662,7 +713,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                                             {
                                                 medicineUuid: selectedMedicine.uuid,
                                                 medicineName: selectedMedicine.name,
-                                                unit: String(selectedMedicine.unit ?? "Viên"),
+                                                 unit: getMedicineUnitLabel(String(selectedMedicine.unit ?? "Other")),
                                                 quantity: Number(quantity) || 1,
                                                 quantityPerDose: Number(quantityPerDose) || 1,
                                                 dosesPerDay: Number(dosesPerDay) || 1,
@@ -680,6 +731,8 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                             </div>
                         </PortalSection>
                     )}
+                </>)}
+                </div>
             </div>
         </div>
     );
@@ -756,10 +809,6 @@ function MedicalServiceResult({
             {
                 canEdit && !isCompleted ? (
                     <div className="mt-3 flex flex-wrap justify-end gap-2" >
-                        <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => save("InProgress")
-                        }>
-                            <Save /> Lưu kết quả
-                        </Button>
                         < Button type="button" size="sm" disabled={isSaving} onClick={() => save("Completed")}>
                             <CheckCircle2 /> Hoàn tất dịch vụ
                         </Button>

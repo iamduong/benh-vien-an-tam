@@ -13,11 +13,83 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
 {
     public async Task<IActionResult> GetProviders(bool includeDeleted, CancellationToken cancellationToken)
     {
+        var hospitalUuid = GetHospitalUuid();
         var items = await dbContext.Providers.AsNoTracking()
             .Where(item => includeDeleted || item.DeletedAt == null)
             .OrderBy(item => item.Name)
+            .Select(item => new
+            {
+                item.Uuid,
+                item.Name,
+                item.Address,
+                item.Hotline,
+                item.Status,
+                item.CreatedAt,
+                item.UpdatedAt,
+                item.DeletedAt,
+                InvoiceCount = hospitalUuid.HasValue
+                    ? dbContext.ImportTickets.Count(ticket =>
+                        ticket.ProviderUuid == item.Uuid &&
+                        ticket.HospitalUuid == hospitalUuid &&
+                        ticket.DeletedAt == null)
+                    : 0
+            })
             .ToListAsync(cancellationToken);
         return Ok(new { message = "Lấy danh sách nhà cung cấp thành công.", data = items });
+    }
+
+    public async Task<IActionResult> GetProviderDetail(Guid uuid, CancellationToken cancellationToken)
+    {
+        if (!await CanReadStock(cancellationToken)) return Forbid();
+        var hospitalUuid = GetHospitalUuid();
+        if (!hospitalUuid.HasValue) return Forbid();
+
+        var provider = await dbContext.Providers.AsNoTracking()
+            .Where(item => item.Uuid == uuid)
+            .Select(item => new
+            {
+                item.Uuid,
+                item.Name,
+                item.Address,
+                item.Hotline,
+                item.Status,
+                item.CreatedAt,
+                item.UpdatedAt,
+                item.DeletedAt,
+                InvoiceCount = dbContext.ImportTickets.Count(ticket =>
+                    ticket.ProviderUuid == item.Uuid &&
+                    ticket.HospitalUuid == hospitalUuid &&
+                    ticket.DeletedAt == null)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (provider is null) return NotFound(new { message = "Không tìm thấy nhà cung cấp." });
+
+        var imports = await dbContext.ImportTickets.AsNoTracking()
+            .Where(ticket => ticket.ProviderUuid == uuid && ticket.HospitalUuid == hospitalUuid && ticket.DeletedAt == null)
+            .OrderByDescending(ticket => ticket.CreatedAt)
+            .Select(ticket => new
+            {
+                ticket.Uuid,
+                ticket.Note,
+                Status = ticket.Status.ToString(),
+                ticket.CreatedAt,
+                ticket.UpdatedAt,
+                Details = dbContext.ImportTicketDetails
+                    .Where(detail => detail.ImportTicketUuid == ticket.Uuid)
+                    .Join(dbContext.Medicines, detail => detail.MedicineUuid, medicine => medicine.Uuid,
+                        (detail, medicine) => new
+                        {
+                            detail.MedicineUuid,
+                            MedicineName = medicine.Name,
+                            medicine.Unit,
+                            detail.Quantity,
+                            detail.Price
+                        })
+                    .ToList()
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(new { message = "Lấy chi tiết nhà cung cấp thành công.", data = new { provider, imports } });
     }
 
     public async Task<IActionResult> CreateProvider(ProviderRequest request, CancellationToken cancellationToken)
@@ -73,7 +145,7 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
     {
         if (!await CanReadStock(cancellationToken)) return Forbid();
         var medicines = await dbContext.Medicines.AsNoTracking().Where(item => item.DeletedAt == null && item.Status == BaseStatus.Active).OrderBy(item => item.Name).Select(item => new { item.Uuid, item.Name, item.Unit, item.Price }).ToListAsync(cancellationToken);
-        var providers = await dbContext.Providers.AsNoTracking().Where(item => item.DeletedAt == null && item.Status == ProviderStatus.Active).OrderBy(item => item.Name).Select(item => new { item.Uuid, item.Name }).ToListAsync(cancellationToken);
+        var providers = await dbContext.Providers.AsNoTracking().Where(item => item.DeletedAt == null && item.Status == ProviderStatus.Active).OrderBy(item => item.Name).Select(item => new { item.Uuid, item.Name, item.Address, item.Hotline, item.Status }).ToListAsync(cancellationToken);
         return Ok(new { message = "Lấy lựa chọn kho thành công.", data = new { medicines, providers } });
     }
 
@@ -250,12 +322,12 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
 
     private Task<bool> CanHandleTicket(bool import, PermissionAction action, CancellationToken cancellationToken) =>
         action == PermissionAction.Read
-            ? dbContext.HasBranchPermission(User, GetHospitalUuid(), action, cancellationToken, import ? "nhap-hang" : "xuat-hang", "kho-thuoc", "tong-quan-kho")
-            : dbContext.HasBranchPermission(User, GetHospitalUuid(), action, cancellationToken, import ? "nhap-hang" : "xuat-hang", "kho-thuoc");
+             ? dbContext.HasBranchPermission(User, GetHospitalUuid(), action, cancellationToken, import ? "nhap-hang" : "xuat-hang", "tong-quan-kho")
+             : dbContext.HasBranchPermission(User, GetHospitalUuid(), action, cancellationToken, import ? "nhap-hang" : "xuat-hang");
 
     private Task<bool> CanReadStock(CancellationToken cancellationToken) =>
         dbContext.HasBranchPermission(User, GetHospitalUuid(), PermissionAction.Read, cancellationToken,
-            "kho-thuoc", "ton-kho", "nhap-hang", "xuat-hang", "tong-quan-kho");
+            "ton-kho", "nhap-hang", "xuat-hang", "tong-quan-kho");
 
     private async Task ChangeInventory(Guid hospitalUuid, Guid medicineUuid, int change, CancellationToken cancellationToken)
     {

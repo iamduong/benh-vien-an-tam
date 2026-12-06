@@ -242,6 +242,9 @@ function hydrateAppointment<T extends Appointment>(appointment: T): T {
       ? new Date(appointment.patientBirthdate)
       : null,
     appointmentAt: new Date(appointment.appointmentAt),
+    totalPrice: Number.isFinite(appointment.totalPrice) ? appointment.totalPrice : 0,
+    paidAmount: Number.isFinite(appointment.paidAmount) ? appointment.paidAmount : 0,
+    isPaid: appointment.isPaid === true,
     createdAt: new Date(appointment.createdAt),
     updatedAt: new Date(appointment.updatedAt),
   };
