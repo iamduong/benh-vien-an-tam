@@ -26,7 +26,6 @@ public static class PermissionSeed
         Create(Guid.Parse("c27f7f8a-1397-4c16-9649-b301ada7842f"), "room", "phong-kham-chi-nhanh", "Phòng khám", "Vận hành chi nhánh"),
         Create(Guid.Parse("869dd7d5-cc15-4651-b565-d001a813bc41"), "account", "nhan-su", "Nhân sự", "Vận hành chi nhánh"),
         Create(Guid.Parse("7fab88c2-fb9c-435c-b218-4fedbbae1a78"), "appointment", "lich-hen-chi-nhanh", "Lịch hẹn", "Vận hành chi nhánh"),
-        Create(Guid.Parse("52edd052-303c-462a-9a27-70bd3c37cbcf"), "inventory", "kho-thuoc", "Kho thuốc", "Vận hành chi nhánh"),
         Create(Guid.Parse("8549e880-ff4a-469c-8cc7-53e5cc3ab4a8"), "review", "danh-gia-chi-nhanh", "Đánh giá", "Vận hành chi nhánh"),
         Create(Guid.Parse("d906ec34-3b76-4827-b3c2-9b2dd800c718"), "report", "bao-cao-chi-nhanh", "Báo cáo", "Vận hành chi nhánh"),
         Create(Guid.Parse("9a7ed0c1-53bb-4252-8dc5-d76810e583cb"), "schedule", "gio-lam-viec-benh-vien", "Giờ làm việc bệnh viện", "Vận hành chi nhánh"),
@@ -37,7 +36,6 @@ public static class PermissionSeed
         Create(Guid.Parse("88d3176b-809d-45ab-b229-09e62768f26c"), "appointment", "lich-kham", "Lịch khám", "Khám chữa bệnh"),
         Create(Guid.Parse("abc18357-8581-414d-a48e-5d9e6672a688"), "patient", "ca-kham", "Ca khám", "Khám chữa bệnh"),
         Create(Guid.Parse("b10b0ded-d0f9-4682-baae-5df3c36933b5"), "prescription", "don-thuoc-bac-si", "Đơn thuốc", "Khám chữa bệnh"),
-        Create(Guid.Parse("2e1486a8-fa76-47a5-a36a-02df91b7c813"), "medicine", "thuoc-kha-dung", "Thuốc khả dụng", "Khám chữa bệnh"),
         Create(Guid.Parse("cb86cb65-fda2-45a7-8633-acbd8af9e3b8"), "profile", "ho-so-nghe-nghiep", "Hồ sơ nghề nghiệp", "Khám chữa bệnh"),
         Create(Guid.Parse("9e2633dc-adb9-4b2c-b01e-e1c3228cf165"), "schedule", "gio-lam-viec-bac-si", "Giờ làm việc bác sĩ", "Khám chữa bệnh"),
 

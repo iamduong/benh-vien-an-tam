@@ -61,11 +61,6 @@ const statusLabels: Record<AppointmentStatus, string> = {
   [AppointmentStatus.Cancelled]: "Đã hủy",
 };
 
-const serviceStatusLabels: Record<string, string> = {
-  InProgress: "Đang thực hiện",
-  Completed: "Hoàn thành",
-};
-
 const genderLabels: Record<Gender, string> = {
   [Gender.Other]: "Khác",
   [Gender.Male]: "Nam",
@@ -232,7 +227,7 @@ export function BranchAppointmentsScreen() {
 
       <Dialog open={Boolean(viewedAppointment)} onOpenChange={(open) => { if (!open && !isSaving) setViewedAppointment(null); }}>
         {viewedAppointment ? (
-          <DialogContent className="max-h-[calc(100vh-3rem)] max-w-6xl">
+          <DialogContent className="max-h-[calc(100vh-3rem)] w-[calc(100vw-2rem)] max-w-7xl">
             <DialogHeader>
               <DialogTitle className="text-[#173b57]">Chi tiết lịch hẹn</DialogTitle>
             </DialogHeader>
@@ -286,19 +281,19 @@ export function BranchAppointmentsScreen() {
                       <table className="w-full min-w-[38rem] text-left text-sm">
                       <thead className="border-b text-xs text-muted-foreground">
                         <tr>
+                          <th className="px-2 py-3 font-medium">STT</th>
                           <th className="px-2 py-3 font-medium">Tên</th>
                           <th className="px-2 py-3 font-medium">Mô tả</th>
-                          <th className="px-2 py-3 font-medium">Giá</th>
-                          <th className="px-2 py-3 font-medium">Trạng thái</th>
+                          <th className="px-2 py-3 text-right font-medium">Giá tiền</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {viewedAppointment.services.map((service) => (
+                        {viewedAppointment.services.map((service, index) => (
                           <tr key={service.uuid} className="border-b last:border-b-0">
+                            <td className="px-2 py-4 align-top text-muted-foreground">{index + 1}</td>
                             <td className="px-2 py-4 align-top font-medium text-[#173b57]">{service.name}</td>
                             <td className="max-w-xs px-2 py-4 align-top text-muted-foreground">{service.description || "—"}</td>
-                            <td className="whitespace-nowrap px-2 py-4 align-top">{formatCurrency(service.price)}</td>
-                            <td className="whitespace-nowrap px-2 py-4 align-top">{serviceStatusLabels[service.status] ?? service.status}</td>
+                            <td className="whitespace-nowrap px-2 py-4 text-right align-top">{formatCurrency(service.price)}</td>
                           </tr>
                         ))}
                       </tbody>

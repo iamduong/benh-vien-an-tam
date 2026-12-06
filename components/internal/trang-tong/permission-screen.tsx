@@ -1,19 +1,22 @@
 "use client";
 
+import { Switch } from "@base-ui/react/switch";
 import {
+  Activity,
   Eye,
   KeyRound,
   Pencil,
   Plus,
   Search,
   ShieldCheck,
-  Trash2,
   UsersRound,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import {
   INTERNAL_PAGE_SIZE,
+  MetricCard,
+  MetricGrid,
   PortalPageHeader,
   PortalPagination,
   PortalSection,
@@ -59,7 +62,7 @@ const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short",
   timeStyle: "short",
 });
-const defaultFilters = { query: "", status: "all" as RoleStatusFilter };
+const defaultFilters = { query: "", status: "all" as RoleStatusFilter, scope: "all" as AccessScope | "all" };
 
 type RoleDraft = {
   uuid?: string;
@@ -107,7 +110,7 @@ export function PermissionManagementScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
-  const { query, status } = filters;
+  const { query, status, scope } = filters;
   const loadData = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
     try {
@@ -138,7 +141,9 @@ export function PermissionManagementScreen() {
     };
   }, [loadData]);
 
-  const selectedRole = roles.find((role) => role.uuid === selectedRoleUuid) ?? null;
+  const currentRoles = roles.filter((role) => !isDeleted(role));
+  const filteredRoles = currentRoles.filter((role) => scope === "all" || role.scope === scope);
+  const selectedRole = currentRoles.find((role) => role.uuid === selectedRoleUuid) ?? null;
   const assignedPermissions = selectedRole
     ? permissions
         .map((permission) => ({
@@ -149,11 +154,11 @@ export function PermissionManagementScreen() {
         }))
         .filter((item) => item.actions.length > 0)
     : [];
-  const activeCount = roles.filter((role) => role.status === BaseStatus.Active).length;
-  const inactiveCount = roles.filter((role) => role.status === BaseStatus.InActive).length;
-  const totalPages = Math.max(1, Math.ceil(roles.length / pageSize));
+  const activeCount = currentRoles.filter((role) => role.status === BaseStatus.Active).length;
+  const inactiveCount = currentRoles.filter((role) => role.status === BaseStatus.InActive).length;
+  const totalPages = Math.max(1, Math.ceil(filteredRoles.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paginatedRoles = roles.slice(
+  const paginatedRoles = filteredRoles.slice(
     (safePage - 1) * pageSize,
     safePage * pageSize,
   );
@@ -228,15 +233,22 @@ export function PermissionManagementScreen() {
     }
   }
 
-  async function deleteRole(role: RoleItem) {
-    if (isSubmitting || !window.confirm(`Bạn có chắc muốn xóa vai trò "${role.name}"?`)) return;
+  async function updateRoleStatus(role: RoleItem, statusValue: BaseStatus) {
+    if (isSubmitting || role.status === statusValue) return;
     setIsSubmitting(true);
     try {
-      await roleService.delete(role.uuid);
-      success("Đã xóa vai trò", role.name);
-      await loadData();
+      const saved = await roleService.update(role.uuid, {
+        name: role.name,
+        description: role.description,
+        isDoctor: role.isDoctor,
+        scope: role.scope,
+        status: statusValue,
+        permissions: role.permissions,
+      });
+      setRoles((current) => current.map((item) => item.uuid === saved.uuid ? saved : item));
+      success("Đã cập nhật trạng thái vai trò", saved.name);
     } catch (error) {
-      showError("Không thể xóa vai trò", getRoleApiError(error, "Vui lòng thử lại."));
+      showError("Không thể cập nhật trạng thái vai trò", getRoleApiError(error, "Vui lòng thử lại."));
     } finally {
       setIsSubmitting(false);
     }
@@ -259,45 +271,24 @@ export function PermissionManagementScreen() {
       <UsersRound className="size-4 text-muted-foreground" />
       {role.accountCount}
     </span>,
-    <StatusPill key={`${role.uuid}-status`} tone={role.status === BaseStatus.Active ? "green" : "amber"}>
-      {role.status === BaseStatus.Active ? "Hoạt động" : "Tạm ngưng"}
-    </StatusPill>,
-    <div key={`${role.uuid}-record`}>
-      <StatusPill tone={isDeleted(role) ? "red" : "green"}>
-        {isDeleted(role) ? "Đã xóa" : "Đang quản lý"}
-      </StatusPill>
-      {role.deletedAt ? (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {dateFormatter.format(new Date(role.deletedAt))}
-        </p>
-      ) : null}
-    </div>,
+    <Switch.Root
+      key={`${role.uuid}-status`}
+      aria-label={`Trạng thái vai trò ${role.name}`}
+      checked={role.status === BaseStatus.Active}
+      disabled={isSubmitting}
+      onCheckedChange={(checked) => void updateRoleStatus(role, checked ? BaseStatus.Active : BaseStatus.InActive)}
+      className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-slate-300 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked]:bg-primary data-[disabled]:cursor-wait data-[disabled]:opacity-60"
+    >
+      <Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" />
+    </Switch.Root>,
     dateFormatter.format(new Date(role.updatedAt)),
     <div key={`${role.uuid}-actions`} className="flex gap-2">
-      {!isDeleted(role) ? (
-        <>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setSelectedRoleUuid(role.uuid)}
-          >
-            <Eye /> Xem
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setDraft(createDraft(role))}>
-            <Pencil /> Sửa
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="destructive"
-            disabled={isSubmitting}
-            onClick={() => void deleteRole(role)}
-          >
-            <Trash2 /> Xóa
-          </Button>
-        </>
-      ) : null}
+      <Button type="button" size="sm" variant="outline" onClick={() => setSelectedRoleUuid(role.uuid)}>
+        <Eye /> Chi tiết
+      </Button>
+      <Button type="button" size="sm" variant="outline" onClick={() => setDraft(createDraft(role))}>
+        <Pencil /> Sửa
+      </Button>
     </div>,
   ]);
 
@@ -313,6 +304,13 @@ export function PermissionManagementScreen() {
           </Button>
         }
       />
+
+      <MetricGrid>
+        <MetricCard label="Tổng vai trò" value={String(currentRoles.length)} detail="Vai trò đang quản lý" icon={<ShieldCheck className="size-5" />} />
+        <MetricCard label="Đang hoạt động" value={String(activeCount)} detail="Có thể sử dụng" icon={<Activity className="size-5" />} tone="green" />
+        <MetricCard label="Tài khoản được gán" value={String(currentRoles.reduce((total, role) => total + role.accountCount, 0))} detail="Tổng trên các vai trò" icon={<UsersRound className="size-5" />} tone="cyan" />
+        <MetricCard label="Chức năng phân quyền" value={String(permissions.length)} detail="Danh mục quyền khả dụng" icon={<KeyRound className="size-5" />} />
+      </MetricGrid>
 
       <PortalSection
         title="Danh sách role"
@@ -332,44 +330,43 @@ export function PermissionManagementScreen() {
             setPage(1);
           }}
         >
-          <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end">
-            <label className="block w-full space-y-1.5 lg:max-w-md">
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Tìm kiếm
-              </span>
-              <span className="relative block">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={filterDraft.query}
-                  onChange={(event) => setFilterDraft({ ...filterDraft, query: event.target.value })}
-                  placeholder="Tên hoặc mô tả vai trò"
-                  className="h-9 bg-background pl-9"
-                />
-              </span>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(16rem,1.6fr)_minmax(10rem,1fr)_minmax(13rem,1.2fr)_auto]">
+            <label className="relative min-w-0">
+              <span className="sr-only">Tìm kiếm</span>
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={filterDraft.query}
+                onChange={(event) => setFilterDraft({ ...filterDraft, query: event.target.value })}
+                placeholder="Tìm tên hoặc mô tả vai trò"
+                className="h-9 w-full pl-9"
+              />
             </label>
 
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Trạng thái
-              </p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc trạng thái role">
-                {(["all", BaseStatus.Active, BaseStatus.InActive] as const).map((value) => (
-                  <Button
-                    key={value}
-                    type="button"
-                    size="sm"
-                    variant={filterDraft.status === value ? "default" : "outline"}
-                    aria-pressed={filterDraft.status === value}
-                    onClick={() => setFilterDraft({ ...filterDraft, status: value })}
-                  >
-                    {value === "all" ? "Tất cả" : value === BaseStatus.Active ? "Hoạt động" : "Tạm ngưng"}
-                  </Button>
-                ))}
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Button type="submit" disabled={isSubmitting}>Lọc</Button>
-              <Button type="reset" variant="outline" disabled={isSubmitting}>Đặt lại</Button>
+            <select
+              aria-label="Lọc theo trạng thái"
+              value={filterDraft.status}
+              onChange={(event) => setFilterDraft({ ...filterDraft, status: event.target.value as RoleStatusFilter })}
+              className="h-9 w-full rounded-md border bg-white px-3 text-sm"
+            >
+              <option value="all">Tất cả trạng thái</option>
+              <option value={BaseStatus.Active}>Hoạt động</option>
+              <option value={BaseStatus.InActive}>Tạm ngưng</option>
+            </select>
+
+            <select
+              aria-label="Lọc theo phân loại"
+              value={filterDraft.scope}
+              onChange={(event) => setFilterDraft({ ...filterDraft, scope: event.target.value as AccessScope | "all" })}
+              className="h-9 w-full rounded-md border bg-white px-3 text-sm"
+            >
+              <option value="all">Tất cả phân loại</option>
+              <option value={AccessScope.System}>Toàn hệ thống</option>
+              <option value={AccessScope.Hospital}>Theo cơ sở</option>
+            </select>
+
+            <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+              <Button type="submit" className="flex-1 lg:flex-none" disabled={isSubmitting}>Lọc</Button>
+              <Button type="reset" variant="outline" className="flex-1 lg:flex-none" disabled={isSubmitting}>Đặt lại</Button>
             </div>
           </div>
         </form>
@@ -379,19 +376,20 @@ export function PermissionManagementScreen() {
           <>
             <PortalTable
               caption="Danh sách role hệ thống"
-              columns={["Role", "Phân loại", "Tài khoản", "Trạng thái", "Bản ghi", "Cập nhật", "Thao tác"]}
+              columns={["Role", "Phân loại", "Tài khoản", "Trạng thái", "Cập nhật", "Thao tác"]}
               rows={rows}
             />
-            <PortalPagination
-              page={safePage}
-              pageSize={pageSize}
-              totalItems={roles.length}
-              onPageChange={setPage}
-              onPageSizeChange={(value) => {
-                setPageSize(value);
-                setPage(1);
-              }}
-            />
+              <PortalPagination
+                page={safePage}
+                pageSize={pageSize}
+                totalItems={filteredRoles.length}
+                onPageChange={setPage}
+                onPageSizeChange={(value) => {
+                  setPageSize(value);
+                  setPage(1);
+                }}
+                alwaysVisible
+              />
           </>
         ) : (
           <p className="p-8 text-center text-sm text-muted-foreground">Không có role phù hợp với bộ lọc.</p>

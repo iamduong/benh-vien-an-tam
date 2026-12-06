@@ -17,7 +17,6 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
   AppointmentStatusBadge,
-  getAppointmentTypeLabel,
 } from "@/components/appointments/appointment-ui";
 import {
   DiscoveryFilters,
@@ -421,7 +420,7 @@ function PatientAppointmentStrip({
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wide text-primary">
-                    {getAppointmentTypeLabel(item.type)}
+                    LỊCH HẸN
                   </span>
                   <AppointmentStatusBadge status={item.appointment.status} />
                 </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, Check, Eye, FileDown, Pencil, Search, ClipboardList, ClipboardCheck, CircleDollarSign, ClipboardX } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Copy, Eye, FileDown, Pencil, Search, ClipboardList, ClipboardCheck, CircleDollarSign, ClipboardX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { MetricCard, MetricGrid, INTERNAL_PAGE_SIZE, PortalPageHeader, PortalPagination, PortalSection, PortalTable, StatusPill } from "@/components/internal/portal-ui";
@@ -220,7 +220,7 @@ export function StockMovementScreen({ kind, reviewOnly = false }: { kind: "impor
 
   async function cancelTicket(ticket: WarehouseTicket) {
     const action = reviewOnly ? "Từ chối" : "Hủy";
-    if (!window.confirm(`${action} phiếu ${ticketCode(ticket, isImport)}?`)) return;
+    if (!window.confirm(`${action} phiếu ${ticketCode(ticket)}?`)) return;
     setBusy(true);
     try {
       if (reviewOnly) await warehouseService.reject(kind, ticket.uuid);
@@ -237,7 +237,7 @@ export function StockMovementScreen({ kind, reviewOnly = false }: { kind: "impor
 
   async function confirmTicket(ticket: WarehouseTicket) {
     const inventoryAction = isImport ? "cộng số lượng vào tồn kho" : "trừ số lượng khỏi tồn kho";
-    if (!window.confirm(`Duyệt phiếu ${ticketCode(ticket, isImport)}? Thao tác này sẽ ${inventoryAction} và không thể hoàn tác.`)) return;
+    if (!window.confirm(`Duyệt phiếu ${ticketCode(ticket)}? Thao tác này sẽ ${inventoryAction} và không thể hoàn tác.`)) return;
     setBusy(true);
     try {
       await warehouseService.confirm(kind, ticket.uuid);
@@ -256,18 +256,29 @@ export function StockMovementScreen({ kind, reviewOnly = false }: { kind: "impor
     }
   }
 
+  async function copyTicketUuid(uuid: string) {
+    try {
+      await navigator.clipboard.writeText(uuid);
+      success("Đã sao chép mã phiếu", "Mã UUID của phiếu đã được sao chép.");
+    } catch {
+      showError("Không thể sao chép mã phiếu", "Vui lòng thử lại.");
+    }
+  }
+
   const rows = paginatedTickets.map((ticket) => [
-    <div key={`${ticket.uuid}-code`}><p className="font-mono font-semibold text-[#173b57]">{ticketCode(ticket, isImport)}</p><p className="mt-1 text-xs text-muted-foreground">Tạo {dateTime.format(new Date(ticket.createdAt))}</p></div>,
+    <div key={`${ticket.uuid}-created`} className="flex items-center gap-2 whitespace-nowrap">
+      <span>{dateTime.format(new Date(ticket.createdAt))}</span>
+      <Button type="button" size="icon-sm" variant="ghost" aria-label={`Sao chép mã phiếu ${ticket.uuid}`} title={`Sao chép mã phiếu ${ticket.uuid}`} onClick={() => void copyTicketUuid(ticket.uuid)}><Copy /></Button>
+    </div>,
+    <span key={`${ticket.uuid}-note`} className="block max-w-72 whitespace-normal text-muted-foreground">{ticket.note || "—"}</span>,
     isImport ? ticket.providerName || "—" : "Kho thuốc bệnh viện",
-    <div key={`${ticket.uuid}-details`} className="max-w-96 whitespace-normal"><p className="font-medium">{ticket.details[0]?.medicineName ?? "Chưa có mặt hàng"}{ticket.details.length > 1 ? ` và ${ticket.details.length - 1} thuốc khác` : ""}</p><p className="mt-1 text-xs text-muted-foreground">{ticket.details.reduce((sum, item) => sum + item.quantity, 0)} đơn vị · {ticket.details.length} mặt hàng</p></div>,
+    <span key={`${ticket.uuid}-quantity`} className="font-medium">{ticket.details.reduce((sum, item) => sum + item.quantity, 0)}</span>,
     <span key={`${ticket.uuid}-total`} className="font-semibold">{money.format(ticketTotal(ticket))}</span>,
     <TicketPill key={`${ticket.uuid}-status`} status={ticket.status} />,
     <div key={`${ticket.uuid}-actions`} className="flex min-w-max flex-wrap gap-1">
-      <Button type="button" size="icon-sm" variant="ghost" aria-label="Xem chi tiết" title="Xem chi tiết" onClick={() => setSelectedTicket(ticket)}><Eye /></Button>
-      {ticket.status === "Pending" && !reviewOnly ? <Button type="button" size="icon-sm" variant="ghost" aria-label="Chỉnh sửa phiếu" title="Chỉnh sửa phiếu" disabled={busy} onClick={() => startEdit(ticket)}><Pencil /></Button> : null}
+       <Button type="button" size="sm" variant="outline" aria-label="Xem chi tiết" title="Xem chi tiết" onClick={() => setSelectedTicket(ticket)}><Eye />Chi tiết</Button>
+       {ticket.status === "Pending" && !reviewOnly ? <Button type="button" size="sm" variant="outline" aria-label="Chỉnh sửa phiếu" title="Chỉnh sửa phiếu" disabled={busy} onClick={() => startEdit(ticket)}><Pencil />Sửa</Button> : null}
       <Button type="button" size="icon-sm" variant="ghost" aria-label="Xuất file PDF" title="Xuất file PDF" onClick={() => printTicket(ticket, isImport)}><FileDown /></Button>
-      {ticket.status === "Pending" ? <Button type="button" size="sm" disabled={busy} onClick={() => void confirmTicket(ticket)}><Check />Duyệt</Button> : null}
-      {ticket.status === "Pending" ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void cancelTicket(ticket)}>{reviewOnly ? "Từ chối" : "Hủy"}</Button> : null}
     </div>,
   ]);
 
@@ -333,7 +344,7 @@ export function StockMovementScreen({ kind, reviewOnly = false }: { kind: "impor
           <Button type="submit" className="h-10">Lọc</Button>
         </div>
       </form>
-      {rows.length ? <PortalTable caption="Phiếu kho" columns={["Mã phiếu", isImport ? "Nhà cung cấp" : "Xuất từ", "Mặt hàng", "Tổng giá trị", "Trạng thái", "Thao tác"]} rows={rows} /> : <Empty />}
+      {rows.length ? <PortalTable caption="Phiếu kho" columns={["Ngày tạo", "Ghi chú", isImport ? "Nhà cung cấp" : "Xuất từ", "Số lượng", "Thành tiền", "Trạng thái", "Thao tác"]} rows={rows} /> : <Empty />}
       <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredTickets.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} alwaysVisible />
     </PortalSection>
   </div>;

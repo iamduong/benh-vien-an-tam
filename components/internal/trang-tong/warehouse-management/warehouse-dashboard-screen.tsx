@@ -83,7 +83,7 @@ export function WarehouseDashboardScreen() {
   ]);
 
   const pendingRows = pendingMovements.slice(0, 6).map(({ kind, ticket }) => [
-    <div key={`${ticket.uuid}-code`}><p className="font-mono font-semibold">{ticketCode(ticket, kind)}</p><p className="mt-1 text-xs text-muted-foreground">{dateTime.format(new Date(ticket.createdAt))}</p></div>,
+    <div key={`${ticket.uuid}-code`}><p className="font-mono font-semibold">{ticketCode(ticket)}</p><p className="mt-1 text-xs text-muted-foreground">{dateTime.format(new Date(ticket.createdAt))}</p></div>,
     <StatusPill key={`${ticket.uuid}-kind`} tone={kind === "import" ? "green" : "blue"}>{kind === "import" ? "Nhập kho" : "Xuất kho"}</StatusPill>,
     kind === "import" ? ticket.providerName || "—" : "Kho thuốc bệnh viện",
     `${ticket.details.length} mặt hàng · ${number.format(ticket.details.reduce((sum, detail) => sum + detail.quantity, 0))} đơn vị`,
@@ -92,7 +92,7 @@ export function WarehouseDashboardScreen() {
   ]);
 
   const recentRows = movements.slice(0, 7).map(({ kind, ticket }) => [
-    <div key={`${ticket.uuid}-recent-code`}><p className="font-mono font-semibold">{ticketCode(ticket, kind)}</p><p className="mt-1 text-xs text-muted-foreground">{dateTime.format(new Date(ticket.createdAt))}</p></div>,
+    <div key={`${ticket.uuid}-recent-code`}><p className="font-mono font-semibold">{ticketCode(ticket)}</p><p className="mt-1 text-xs text-muted-foreground">{dateTime.format(new Date(ticket.createdAt))}</p></div>,
     kind === "import" ? "Nhập kho" : "Xuất kho",
     ticket.details[0]?.medicineName ? `${ticket.details[0].medicineName}${ticket.details.length > 1 ? ` và ${ticket.details.length - 1} thuốc khác` : ""}` : "Chưa có mặt hàng",
     money.format(ticketTotal(ticket)),
@@ -157,8 +157,8 @@ function ticketTotal(ticket: WarehouseTicket) {
   return ticket.details.reduce((sum, detail) => sum + detail.quantity * detail.price, 0);
 }
 
-function ticketCode(ticket: WarehouseTicket, kind: Movement["kind"]) {
-  return `${kind === "import" ? "NH" : "XH"}-${ticket.uuid.slice(0, 8).toUpperCase()}`;
+function ticketCode(ticket: WarehouseTicket) {
+  return ticket.uuid;
 }
 
 function stockSeverity(item: WarehouseInventory) {

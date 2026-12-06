@@ -189,11 +189,15 @@ export function TicketForm({
   return (
     <PortalSection
       title={editing ? `Chỉnh sửa phiếu ${isImport ? "nhập" : "xuất"} đang chờ` : isImport ? "Tạo phiếu nhập hàng" : "Tạo phiếu xuất hàng"}
-      description={isImport ? "Phiếu được lưu ở trạng thái chờ xác nhận và chưa làm thay đổi tồn kho." : "Phiếu được lưu ở trạng thái chờ xác nhận và chưa trừ tồn kho."}
+      description={isImport ? "Chọn nhà cung cấp, thêm thuốc nhập và kiểm tra lại thông tin trước khi tạo phiếu." : "Thêm thuốc xuất và kiểm tra lại thông tin trước khi lưu phiếu."}
     >
       <form onSubmit={onSubmit} className="space-y-6 p-5">
         {isImport ? (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <section className="space-y-4 border-b pb-5">
+            <div>
+              <h3 className="text-base font-bold text-primary">1. Nhà cung cấp</h3>
+              <p className="mt-1 text-xs text-muted-foreground">Chọn nhà cung cấp cho phiếu nhập này.</p>
+            </div>
             <Field label="Nhà cung cấp *">
               <select
                 required
@@ -206,21 +210,22 @@ export function TicketForm({
                 {options.providers.map((item) => <option key={item.uuid} value={item.uuid}>{item.name}</option>)}
               </select>
             </Field>
-            <div className="border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              <p className="font-semibold">Trạng thái sau khi lưu: Chờ xác nhận</p>
-              <p className="mt-1 text-xs leading-5">Bạn vẫn có thể sửa hoặc hủy phiếu trước khi xác nhận nhập kho.</p>
-            </div>
-          </div>
-        ) : (
-          <div className="border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            <p className="font-semibold">Trạng thái sau khi lưu: Chờ xác nhận</p>
-            <p className="mt-1 text-xs leading-5">Tồn kho chỉ bị trừ sau khi xác nhận. Trước đó bạn vẫn có thể sửa hoặc hủy phiếu.</p>
-          </div>
-        )}
+            {(() => {
+              const provider = options.providers.find((item) => item.uuid === (providerUuid || options.providers[0]?.uuid));
+              return provider ? (
+                <div className="grid gap-3 border-t pt-4 text-sm sm:grid-cols-3">
+                  <Detail label="Tên nhà cung cấp" value={provider.name} />
+                  <Detail label="Số điện thoại" value={provider.hotline || "Chưa cập nhật"} />
+                  <Detail label="Địa chỉ" value={provider.address || "Chưa cập nhật"} />
+                </div>
+              ) : <p className="text-sm text-muted-foreground">Chưa có nhà cung cấp để lựa chọn.</p>;
+            })()}
+          </section>
+        ) : null}
 
-        <div className="space-y-4">
+        <section className="space-y-4">
           <div>
-            <Label>Thêm thuốc vào phiếu *</Label>
+            <h3 className="text-base font-bold text-primary">{isImport ? "2. Thuốc nhập" : "1. Thuốc xuất"}</h3>
             <p className="mt-1 text-xs text-muted-foreground">
               {isImport
                 ? "Tìm kiếm và chọn thuốc từ danh mục, nhập số lượng và đơn giá nhập rồi nhấn “Thêm thuốc”."
@@ -228,7 +233,7 @@ export function TicketForm({
             </p>
           </div>
 
-          <div className="space-y-4 rounded-md border bg-[#fbfdfe] p-4">
+           <div className="space-y-4 border-b pb-5">
             <div ref={searchContainerRef} className="relative w-full min-w-0">
               <Label htmlFor="warehouse-medicine-search">Tìm kiếm thuốc</Label>
               <div className="relative mt-2">
@@ -366,7 +371,7 @@ export function TicketForm({
           </div>
 
           <div className="space-y-2">
-            <Label>Danh sách thuốc trong phiếu *</Label>
+             <h4 className="text-sm font-semibold text-[#173b57]">Danh sách thuốc trong phiếu *</h4>
             <div className="overflow-x-auto rounded-md border bg-white">
               <table className="w-full min-w-[54rem] border-collapse text-left text-sm">
                 <thead>
@@ -516,9 +521,10 @@ export function TicketForm({
               </table>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <section className="space-y-3">
+          <h3 className="text-base font-bold text-primary">{isImport ? "3. Ghi chú" : "2. Ghi chú"}</h3>
           <Field label="Ghi chú phiếu">
             <Textarea
               disabled={busy}
@@ -533,23 +539,13 @@ export function TicketForm({
               onChange={(event) => setNote(event.target.value)}
             />
           </Field>
-          <div className="space-y-3 border bg-[#fbfdfe] p-4">
-            <h3 className="font-semibold text-[#173b57]">Tóm tắt phiếu</h3>
-            <SummaryRow label="Số mặt hàng" value={String(lines.length)} />
-            <SummaryRow label="Tổng số lượng" value={String(totalQuantity)} />
-            <div className="flex justify-between border-t pt-3">
-              <span className="font-medium">Tổng giá trị</span>
-              <strong className="text-lg text-primary">{money.format(totalValue)}</strong>
-            </div>
-          </div>
-        </div>
+        </section>
         <div className="flex flex-wrap gap-2 border-t pt-5">
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Đóng</Button>
           <Button
             type="submit"
             disabled={busy || !lines.length || (isImport && !(providerUuid || options.providers[0]?.uuid))}
           >
-            {editing ? <Pencil /> : <Check />}
             {busy ? "Đang lưu..." : editing ? "Lưu thay đổi" : isImport ? "Tạo phiếu nhập" : "Lưu phiếu chờ duyệt"}
           </Button>
         </div>
@@ -560,9 +556,9 @@ export function TicketForm({
 
 export function TicketDetail({ ticket, isImport, busy, onClose, onPrint, onEdit, onConfirm, onCancelTicket, cancelLabel = "Hủy" }: { ticket: WarehouseTicket; isImport: boolean; busy: boolean; onClose: () => void; onPrint: () => void; onEdit?: () => void; onConfirm?: () => void; onCancelTicket?: () => void; cancelLabel?: string }) {
   return (
-    <PortalSection title={`Chi tiết ${ticketCode(ticket, isImport)}`} description="Thông tin đối chiếu phiếu và các mặt hàng" action={<div className="flex flex-wrap gap-2">{onEdit ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onEdit}><Pencil />Chỉnh sửa</Button> : null}{onConfirm ? <Button type="button" size="sm" disabled={busy} onClick={onConfirm}><Check />Duyệt</Button> : null}{onCancelTicket ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onCancelTicket}>{cancelLabel}</Button> : null}<Button type="button" size="sm" variant="outline" onClick={onPrint}><FileDown />Xuất PDF</Button><Button type="button" size="icon-sm" variant="ghost" aria-label="Đóng chi tiết" onClick={onClose}><X /></Button></div>}>
+    <PortalSection title={`Chi tiết ${ticketCode(ticket)}`} description="Thông tin đối chiếu phiếu và các mặt hàng" action={<div className="flex flex-wrap gap-2">{onEdit ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onEdit}><Pencil />Chỉnh sửa</Button> : null}{onConfirm ? <Button type="button" size="sm" disabled={busy} onClick={onConfirm}><Check />Duyệt</Button> : null}{onCancelTicket ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onCancelTicket}>{cancelLabel}</Button> : null}<Button type="button" size="sm" variant="outline" onClick={onPrint}><FileDown />Xuất PDF</Button><Button type="button" size="icon-sm" variant="ghost" aria-label="Đóng chi tiết" onClick={onClose}><X /></Button></div>}>
       <div className="grid gap-4 border-b p-5 sm:grid-cols-2 lg:grid-cols-4">
-        <Detail label="Mã phiếu" value={ticketCode(ticket, isImport)} mono />
+        <Detail label="Mã phiếu" value={ticketCode(ticket)} mono />
         <Detail label={isImport ? "Nhà cung cấp" : "Xuất từ"} value={isImport ? ticket.providerName || "—" : "Kho thuốc bệnh viện"} />
         <Detail label="Ngày tạo" value={dateTime.format(new Date(ticket.createdAt))} />
         <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Trạng thái</p><div className="mt-1.5"><TicketStatus status={ticket.status} /></div></div>
@@ -594,8 +590,8 @@ export function ticketTotal(ticket: WarehouseTicket) {
   return ticket.details.reduce((sum, item) => sum + item.quantity * item.price, 0);
 }
 
-export function ticketCode(ticket: WarehouseTicket, isImport: boolean) {
-  return `${isImport ? "NH" : "XH"}-${ticket.uuid.slice(0, 8).toUpperCase()}`;
+export function ticketCode(ticket: WarehouseTicket) {
+  return ticket.uuid;
 }
 
 export function compareTickets(left: WarehouseTicket, right: WarehouseTicket, sort: string) {
@@ -612,18 +608,14 @@ export function printTicket(ticket: WarehouseTicket, isImport: boolean) {
   const printWindow = window.open("", "_blank", "width=960,height=720");
   if (!printWindow) return;
   printWindow.opener = null;
-  const code = ticketCode(ticket, isImport);
+  const code = ticketCode(ticket);
   const rows = ticket.details.map((item, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(item.medicineName)}</td><td>${escapeHtml(getMedicineUnitLabel(item.unit))}</td><td class="number">${item.quantity}</td><td class="number">${money.format(item.price)}</td><td class="number">${money.format(item.quantity * item.price)}</td></tr>`).join("");
   printWindow.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${code}</title><style>@page{size:A4;margin:16mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#173b57;margin:0;font-size:13px}header{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #0a83bd;padding-bottom:16px}h1{font-size:24px;margin:0 0 6px}.muted{color:#64748b}.meta{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px;margin:22px 0}.meta div span{display:block;font-size:11px;text-transform:uppercase;color:#64748b;margin-bottom:4px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:9px;text-align:left}th{background:#f1f5f9;font-size:11px;text-transform:uppercase}.number{text-align:right}tfoot td{font-weight:700;background:#f8fafc}.note{margin-top:20px;border:1px solid #cbd5e1;padding:12px;white-space:pre-wrap}.signatures{display:grid;grid-template-columns:1fr 1fr;text-align:center;margin-top:38px;font-weight:700}.signatures small{display:block;margin-top:6px;font-weight:400;color:#64748b}</style></head><body><header><div><p class="muted">BỆNH VIỆN AN TÂM · NGHIỆP VỤ KHO</p><h1>${isImport ? "PHIẾU NHẬP HÀNG" : "PHIẾU XUẤT HÀNG"}</h1><strong>${code}</strong></div><div><p><strong>Trạng thái:</strong> ${ticketStatusLabel(ticket.status)}</p><p class="muted">Ngày lập: ${dateTime.format(new Date(ticket.createdAt))}</p></div></header><section class="meta"><div><span>${isImport ? "Nhà cung cấp" : "Xuất từ"}</span><strong>${escapeHtml(isImport ? ticket.providerName || "—" : "Kho thuốc bệnh viện")}</strong></div><div><span>Số mặt hàng</span><strong>${ticket.details.length}</strong></div></section><table><thead><tr><th>#</th><th>Tên thuốc</th><th>Đơn vị</th><th class="number">Số lượng</th><th class="number">${isImport ? "Giá nhập" : "Đơn giá"}</th><th class="number">Thành tiền</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="3">Tổng cộng</td><td class="number">${ticket.details.reduce((sum, item) => sum + item.quantity, 0)}</td><td></td><td class="number">${money.format(ticketTotal(ticket))}</td></tr></tfoot></table><div class="note"><strong>Ghi chú:</strong><br>${escapeHtml(ticket.note || "Không có ghi chú.")}</div><div class="signatures"><div>Người lập phiếu<small>(Ký và ghi rõ họ tên)</small></div><div>Người xác nhận<small>(Ký và ghi rõ họ tên)</small></div></div><script>window.addEventListener('load',()=>window.print())<\/script></body></html>`);
   printWindow.document.close();
 }
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
-  return <div className="flex justify-between text-sm"><span className="text-muted-foreground">{label}</span><strong>{value}</strong></div>;
-}
-
 function Detail({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
-  return <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className={`mt-1.5 text-sm font-semibold ${mono ? "font-mono" : ""}`}>{value}</p></div>;
+  return <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className={`mt-1.5 text-sm leading-6 font-semibold ${mono ? "font-mono" : ""}`}>{value}</p></div>;
 }
 
 function TicketStatus({ status }: { status: WarehouseTicket["status"] }) {

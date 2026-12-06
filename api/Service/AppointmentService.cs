@@ -310,16 +310,20 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
             var service = services[item.Uuid].FirstOrDefault();
             return new
             {
-                type = service is not null ? "medical-service" : doctor is not null ? "doctor" : "hospital",
-                appointment = new
+                 appointment = new
                 {
-                    item.Uuid,
-                    item.PatientName,
+                     item.Uuid,
+                     item.PatientName,
+                     item.PatientPhone,
+                     item.PatientBirthdate,
                     item.Gender,
                     item.Note,
                     item.MedicalCode,
                     appointmentAt = item.AppointmentDate,
-                    item.Status,
+                     item.Status,
+                     item.TotalPrice,
+                     item.PaidAmount,
+                     item.IsPaid,
                     accountUuid,
                     hospitalUuid = item.HospitalUuid,
                     roomUuid = item.RoomUuid,
@@ -327,9 +331,9 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
                     isWalkIn = false,
                     guestPhone = (string?)null,
                     item.CreatedAt,
-                    item.UpdatedAt
+                     item.UpdatedAt
                 },
-                targetName = service?.Name ?? doctor?.Name ?? hospital?.Name ?? "Cơ sở y tế",
+                 targetName = $"{item.PatientName} - {hospital?.Name ?? "Cơ sở y tế"}",
                 hospitalName = hospital?.Name ?? "Cơ sở y tế",
                 hospitalSlug = hospital?.Slug ?? string.Empty,
                 targetSlug = service?.Slug ?? doctor?.Slug ?? hospital?.Slug ?? string.Empty,
@@ -364,8 +368,9 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
             DoctorUuid = appointment.DoctorUuid,
             RoomUuid = appointment.RoomUuid,
             DoctorNote = appointment.DoctorNote,
-            TotalPrice = appointment.TotalPrice,
-            IsPaid = appointment.IsPaid,
+             TotalPrice = appointment.TotalPrice,
+             PaidAmount = appointment.PaidAmount,
+             IsPaid = appointment.IsPaid,
             CreatedAt = appointment.CreatedAt,
             UpdatedAt = appointment.UpdatedAt
         };
@@ -498,16 +503,20 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         var service = medicalServices.FirstOrDefault();
         return new
         {
-            type = service is not null ? "medical-service" : doctor is not null ? "doctor" : "hospital",
             appointment = new
             {
-                appointment.Uuid,
-                appointment.PatientName,
+                 appointment.Uuid,
+                 appointment.PatientName,
+                 appointment.PatientPhone,
+                 appointment.PatientBirthdate,
                 appointment.Gender,
                 appointment.Note,
                 appointment.MedicalCode,
                 appointmentAt = appointment.AppointmentDate,
-                appointment.Status,
+                 appointment.Status,
+                 appointment.TotalPrice,
+                 appointment.PaidAmount,
+                 appointment.IsPaid,
                 accountUuid,
                 hospitalUuid = appointment.HospitalUuid,
                 roomUuid = appointment.RoomUuid,
@@ -517,7 +526,7 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
                 appointment.CreatedAt,
                 appointment.UpdatedAt
             },
-            targetName = service?.Name ?? doctor?.Name ?? hospital?.Name ?? "Cơ sở y tế",
+            targetName = $"{appointment.PatientName} - {hospital?.Name ?? "Cơ sở y tế"}",
             hospitalName = hospital?.Name ?? "Cơ sở y tế",
             hospitalSlug = hospital?.Slug ?? string.Empty,
             targetSlug = service?.Slug ?? doctor?.Slug ?? hospital?.Slug ?? string.Empty,
@@ -574,8 +583,9 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
             DoctorUuid = appointment.DoctorUuid,
             RoomUuid = appointment.RoomUuid,
             DoctorNote = appointment.DoctorNote,
-            TotalPrice = appointment.TotalPrice,
-            IsPaid = appointment.IsPaid,
+             TotalPrice = appointment.TotalPrice,
+             PaidAmount = appointment.PaidAmount,
+             IsPaid = appointment.IsPaid,
             CreatedAt = appointment.CreatedAt,
             UpdatedAt = appointment.UpdatedAt
         };
@@ -711,8 +721,9 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
             DoctorUuid = appointment.DoctorUuid,
             RoomUuid = appointment.RoomUuid,
             DoctorNote = appointment.DoctorNote,
-            TotalPrice = appointment.TotalPrice,
-            IsPaid = appointment.IsPaid,
+             TotalPrice = appointment.TotalPrice,
+             PaidAmount = appointment.PaidAmount,
+             IsPaid = appointment.IsPaid,
             CreatedAt = appointment.CreatedAt,
             UpdatedAt = appointment.UpdatedAt
         };
@@ -763,8 +774,9 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
             DoctorUuid = appointment.DoctorUuid,
             RoomUuid = appointment.RoomUuid,
             DoctorNote = appointment.DoctorNote,
-            TotalPrice = appointment.TotalPrice,
-            IsPaid = appointment.IsPaid,
+             TotalPrice = appointment.TotalPrice,
+             PaidAmount = appointment.PaidAmount,
+             IsPaid = appointment.IsPaid,
             CreatedAt = appointment.CreatedAt,
             UpdatedAt = appointment.UpdatedAt
         };
@@ -805,8 +817,9 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
             DoctorUuid = appointment.DoctorUuid,
             RoomUuid = appointment.RoomUuid,
             DoctorNote = appointment.DoctorNote,
-            TotalPrice = appointment.TotalPrice,
-            IsPaid = appointment.IsPaid,
+             TotalPrice = appointment.TotalPrice,
+             PaidAmount = appointment.PaidAmount,
+             IsPaid = appointment.IsPaid,
             CreatedAt = appointment.CreatedAt,
             UpdatedAt = appointment.UpdatedAt
         };

@@ -23,6 +23,8 @@ public sealed class WarehouseController(WarehouseService service) : ControllerBa
 
     [HttpGet("providers")]
     public async Task<IActionResult> GetProviders([FromQuery] bool includeDeleted, CancellationToken cancellationToken) => await Service.GetProviders(includeDeleted, cancellationToken);
+    [HttpGet("providers/{uuid:guid}/detail")]
+    public async Task<IActionResult> GetProviderDetail(Guid uuid, CancellationToken cancellationToken) => await Service.GetProviderDetail(uuid, cancellationToken);
     [HttpPost("providers")]
     public async Task<IActionResult> CreateProvider(ProviderRequest request, CancellationToken cancellationToken) => await Service.CreateProvider(request, cancellationToken);
     [HttpPut("providers/{uuid:guid}")]

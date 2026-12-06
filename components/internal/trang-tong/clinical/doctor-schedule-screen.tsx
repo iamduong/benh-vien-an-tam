@@ -133,7 +133,7 @@ export function DoctorScheduleScreen() {
                     className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5")}
                 >
                     <Eye className="size-4" aria-hidden="true" />
-                    Xem chi tiết
+                    Chi tiết
                 </Link>
             ) : (
                 <Link

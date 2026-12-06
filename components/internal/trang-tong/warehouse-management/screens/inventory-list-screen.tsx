@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, Eye, FileDown, Search, Boxes, AlertTriangle, ClipboardCheck, CircleDollarSign } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, FileDown, Search, Boxes, AlertTriangle, ClipboardCheck, CircleDollarSign } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getMedicineUnitLabel } from "@/lib/medicine-units";
 import { warehouseService, type WarehouseInventory } from "@/lib/services/warehouse/WarehouseService";
 import { cn } from "@/lib/utils";
-import { Empty, Field, FilterSelect, SummaryCard } from "../warehouse-ticket-ui";
+import { Empty, Field, FilterSelect } from "../warehouse-ticket-ui";
 
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
@@ -38,7 +38,6 @@ export function InventoryListScreen() {
   const [appliedFilters, setAppliedFilters] = useState<InventoryFilters>(initialFilters);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
-  const [selectedItem, setSelectedItem] = useState<WarehouseInventory | null>(null);
   const [exporting, setExporting] = useState<WarehouseInventory | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [note, setNote] = useState("");
@@ -110,7 +109,7 @@ export function InventoryListScreen() {
     money.format(item.price),
     <span key={`${item.uuid}-value`} className="font-semibold">{money.format(item.quantity * item.price)}</span>,
     <InventoryPill key={`${item.uuid}-stock`} item={item} />,
-    <div key={`${item.uuid}-actions`} className="flex min-w-max gap-1"><Button type="button" size="icon-sm" variant="ghost" title="Xem chi tiết" aria-label="Xem chi tiết" onClick={() => setSelectedItem(item)}><Eye /></Button><Link href="/noi-bo/trang-tong/nhap-hang" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5")}><ArrowDownToLine />Nhập hàng</Link><Button type="button" size="sm" variant="outline" disabled={item.quantity <= 0} onClick={() => { setExporting(item); setSelectedItem(null); setQuantity(1); setNote(""); }}><ArrowUpFromLine />Xuất hàng</Button></div>,
+    <div key={`${item.uuid}-actions`} className="flex min-w-max gap-1"><Link href="/noi-bo/trang-tong/nhap-hang" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5")}><ArrowDownToLine />Nhập hàng</Link><Button type="button" size="sm" variant="outline" disabled={item.quantity <= 0} onClick={() => { setExporting(item); setQuantity(1); setNote(""); }}><ArrowUpFromLine />Xuất hàng</Button></div>,
   ]);
 
   return <div className="space-y-6">
@@ -124,7 +123,6 @@ export function InventoryListScreen() {
       <MetricCard label="Giá trị tồn kho" value={money.format(totalValue)} detail="Tính theo đơn giá danh mục" icon={<CircleDollarSign className="size-5" />} tone="green" />
     </MetricGrid>
     {exporting ? <PortalSection title={`Tạo phiếu xuất · ${exporting.medicineName}`} description="Phiếu sẽ ở trạng thái chờ xác nhận và chưa trừ tồn kho."><form onSubmit={(event) => void createExport(event)} className="grid gap-4 p-5 md:grid-cols-3"><Field label="Thuốc"><Input value={exporting.medicineName} disabled /></Field><Field label="Tồn hiện tại"><Input value={`${exporting.quantity} ${getMedicineUnitLabel(exporting.unit)}`} disabled /></Field><Field label="Số lượng xuất *"><Input type="number" min={1} max={exporting.quantity} required value={quantity} onChange={(event) => setQuantity(Number(event.target.value))} /></Field><div className="space-y-2 md:col-span-3"><Label>Ghi chú phiếu</Label><Textarea value={note} maxLength={1000} rows={3} placeholder="Bộ phận nhận, mục đích xuất, người nhận..." onChange={(event) => setNote(event.target.value)} /></div><div className="flex flex-wrap gap-2 border-t pt-4 md:col-span-3"><Button type="button" variant="outline" disabled={busy} onClick={() => setExporting(null)}>Đóng</Button><Button type="submit" disabled={busy || quantity < 1 || quantity > exporting.quantity}><ArrowUpFromLine />{busy ? "Đang lưu..." : "Lưu phiếu chờ duyệt"}</Button><p className="self-center text-sm text-muted-foreground">Tồn dự kiến sau xác nhận: <strong className="text-foreground">{exporting.quantity - quantity}</strong></p></div></form></PortalSection> : null}
-    {selectedItem ? <PortalSection title={selectedItem.medicineName} description="Chi tiết tồn kho tại bệnh viện" action={<Button type="button" size="icon-sm" variant="ghost" aria-label="Đóng chi tiết" onClick={() => setSelectedItem(null)}>×</Button>}><div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4"><InventoryDetail label="Đơn vị" value={getMedicineUnitLabel(selectedItem.unit)} /><InventoryDetail label="Tồn hiện tại" value={selectedItem.quantity.toLocaleString("vi-VN")} /><InventoryDetail label="Ngưỡng tối thiểu" value={selectedItem.minimumQuantity.toLocaleString("vi-VN")} /><InventoryDetail label="Đơn giá" value={money.format(selectedItem.price)} /><InventoryDetail label="Giá trị tồn" value={money.format(selectedItem.quantity * selectedItem.price)} /><InventoryDetail label="Cập nhật gần nhất" value={dateTime.format(new Date(selectedItem.updatedAt))} /><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Mức tồn</p><div className="mt-2"><InventoryPill item={selectedItem} /></div></div></div></PortalSection> : null}
     <PortalSection title="Danh sách tồn kho" description={`${filtered.length} / ${items.length} loại thuốc`}>
       <form onSubmit={applyFilters} className="space-y-3 border-b bg-[#fbfdfe] p-4">
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
@@ -160,10 +158,6 @@ function compareInventory(left: WarehouseInventory, right: WarehouseInventory, s
 function InventoryPill({ item }: { item: WarehouseInventory }) {
   const level = inventoryStockLevel(item);
   return <StatusPill tone={level === "out" ? "red" : level === "low" ? "amber" : "green"}>{level === "out" ? "Hết hàng" : level === "low" ? "Dưới ngưỡng" : "Ổn định"}</StatusPill>;
-}
-
-function InventoryDetail({ label, value }: { label: string; value: string }) {
-  return <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1.5 font-semibold text-[#173b57]">{value}</p></div>;
 }
 
 function printInventoryList(items: WarehouseInventory[]) {

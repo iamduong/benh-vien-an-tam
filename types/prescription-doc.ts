@@ -26,8 +26,10 @@ export interface PrescriptionListItem {
     patientName: string;
     patientMedicalCode: string;
     insuranceCode?: string | null;
+    note: string;
     createdAt: string;
     medicineCount: number;
+    totalQuantity: number;
     totalAmount: number;
     status: PrescriptionStatus;
 }

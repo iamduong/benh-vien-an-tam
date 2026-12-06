@@ -8,7 +8,6 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
   AppointmentStatusBadge,
-  getAppointmentTypeLabel,
 } from "@/components/appointments/appointment-ui";
 import { DiscoveryPagination } from "@/components/discovery/discovery-pagination";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
@@ -153,7 +152,7 @@ export function AppointmentsPage() {
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-primary">{getAppointmentTypeLabel(item.type)}</p>
+                           <p className="text-xs font-semibold uppercase tracking-wide text-primary">LỊCH HẸN</p>
                           <AppointmentStatusBadge status={item.appointment.status} />
                         </div>
                         <h3 className="mt-3 break-words text-lg font-bold">{item.targetName}</h3>

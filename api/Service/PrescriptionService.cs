@@ -157,6 +157,7 @@ public class PrescriptionService
 			{
 				PrescriptionUuid = g.Key,
 				MedicineCount = g.Count(),
+				TotalQuantity = g.Sum(d => d.Quantity),
 				TotalAmount = g.Where(d => !d.IsExternal).Sum(d => d.Quantity * d.Price)
 			})
 			.ToDictionaryAsync(x => x.PrescriptionUuid, cancellationToken);
@@ -173,12 +174,14 @@ public class PrescriptionService
 			return new PrescriptionListResponse
 			{
 				Uuid = item.p.Uuid,
-				RxCode = $"RX-{item.p.CreatedAt:ddMMyy}-{item.p.Uuid.ToString()[..4].ToUpper()}",
+				RxCode = item.p.Uuid.ToString(),
 				PatientName = item.pat.Name,
 				PatientMedicalCode = item.pat.MedicalCode,
 				InsuranceCode = insuranceCode,
+				Note = item.p.Note,
 				CreatedAt = item.p.CreatedAt,
 				MedicineCount = summary?.MedicineCount ?? 0,
+				TotalQuantity = summary?.TotalQuantity ?? 0,
 				TotalAmount = summary?.TotalAmount ?? 0,
 				Status = item.p.Status.ToString()
 			};
@@ -262,7 +265,7 @@ public class PrescriptionService
 		return new PrescriptionDetailResponse
 		{
 			Uuid = prescriptionData.p.Uuid,
-			RxCode = $"RX-{prescriptionData.p.CreatedAt:ddMMyy}-{prescriptionData.p.Uuid.ToString()[..4].ToUpper()}",
+			RxCode = prescriptionData.p.Uuid.ToString(),
 			CreatedAt = prescriptionData.p.CreatedAt,
 			Status = prescriptionData.p.Status.ToString(),
 			Note = prescriptionData.p.Note,

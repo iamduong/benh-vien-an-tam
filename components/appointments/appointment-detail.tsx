@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarPlus, LoaderCircle, Pencil } from "lucide-react";
+import { ArrowLeft, CalendarPlus, ExternalLink, LoaderCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -9,9 +9,6 @@ import {
   AppointmentStatusBadge,
   canChangeAppointment,
   canEditAppointment,
-  getAppointmentTargetLabel,
-  getAppointmentTypeLabel,
-  getPublicTargetHref,
 } from "@/components/appointments/appointment-ui";
 import { AppointmentPrescriptionSection } from "@/components/appointments/appointment-prescription-section";
 import { AppointmentReviewSection } from "@/components/appointments/appointment-review-section";
@@ -31,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { genderOptions } from "@/lib/auth/options";
+import { insuranceService, InsuranceServiceError } from "@/lib/services/insurance/InsuranceService";
 import {
   Select,
   SelectContent,
@@ -120,6 +118,7 @@ function DetailContent({
   onUpdate: (item: AppointmentPresentation) => void;
 }) {
   const [currentTime, setCurrentTime] = useState(() => Date.now());
+  const [insuranceState, setInsuranceState] = useState<InsuranceState>({ status: "idle" });
   const appointment = item.appointment;
   const canChange = canChangeAppointment(item, currentTime);
   const canEdit = canEditAppointment(item);
@@ -143,24 +142,36 @@ function DetailContent({
     return () => window.clearTimeout(timer);
   }, [appointment.appointmentAt, currentTime]);
 
+  useEffect(() => {
+    const code = getInsuranceCardCode(appointment.medicalCode);
+    if (!code) return;
+    const controller = new AbortController();
+    insuranceService.validate(code, controller.signal)
+      .then((data) => setInsuranceState({ status: "success", code, data }))
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setInsuranceState({
+          status: "error",
+          code,
+          message: error instanceof InsuranceServiceError ? error.message : "Không thể tải thông tin bảo hiểm y tế.",
+        });
+      });
+    return () => controller.abort();
+  }, [appointment.medicalCode]);
+
   return (
     <>
       <div className="mt-6 rounded-2xl border bg-card p-5 sm:p-7">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-primary">{getAppointmentTypeLabel(item.type)}</p>
+            <p className="text-sm font-semibold text-primary">LỊCH HẸN</p>
             <h1 className="mt-2 break-words text-2xl font-bold tracking-tight sm:text-3xl">{item.targetName}</h1>
             <p className="mt-2 text-sm text-muted-foreground">Mã lịch: {appointment.uuid}</p>
           </div>
           <AppointmentStatusBadge status={appointment.status} />
         </div>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-          <Link href={getPublicTargetHref(item)} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>
-            Xem {getAppointmentTargetLabel(item.type).toLocaleLowerCase("vi-VN")}
-          </Link>
-          {item.type !== "hospital" ? (
-            <Link href={`/co-so-y-te/${item.hospitalSlug}`} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>Xem cơ sở</Link>
-          ) : null}
+          <Link href={`/co-so-y-te/${item.hospitalSlug}`} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>Xem cơ sở</Link>
           {appointment.status === "Done" ? (
             <Link href={rebookHref} className={cn(buttonVariants(), "w-full sm:w-auto")}>
               <CalendarPlus aria-hidden="true" />
@@ -177,11 +188,6 @@ function DetailContent({
             />
           ) : null}
         </div>
-        {!canEdit && !canChange && appointment.status !== "Done" ? (
-          <p className="mt-4 text-sm text-muted-foreground">
-            Lịch đã kết thúc, đã hủy hoặc còn dưới 24 giờ nên chỉ có thể xem.
-          </p>
-        ) : null}
       </div>
 
       <div className="mt-6 space-y-6">
@@ -190,12 +196,16 @@ function DetailContent({
           <DetailField label="Giới tính" value={getGenderLabel(appointment.gender)} />
           <DetailField label="Số điện thoại" value={appointment.patientPhone || "Chưa cập nhật"} />
           <DetailField label="Ngày sinh" value={appointment.patientBirthdate ? formatDate(appointment.patientBirthdate) : "Chưa cập nhật"} />
-          <DetailField label="Mã bảo hiểm y tế" value={getInsuranceCardCode(appointment.medicalCode)} />
+           <InsuranceField state={insuranceState} code={getInsuranceCardCode(appointment.medicalCode)} />
           <DetailField label="Ghi chú" value={displayText(appointment.note)} />
           <DetailField label="Trạng thái" value={getStatusLabel(appointment.status)} />
           <DetailField label="Thời gian khám" value={formatAppointmentDateTime(appointment.appointmentAt)} />
           <DetailField label="Ngày tạo" value={formatAppointmentDateTime(appointment.createdAt)} />
-          <DetailField label="Cập nhật lần cuối" value={formatAppointmentDateTime(appointment.updatedAt)} />
+           <DetailField label="Cập nhật lần cuối" value={formatAppointmentDateTime(appointment.updatedAt)} />
+           <DetailField label="Tổng tiền" value={formatPrice(appointment.totalPrice)} />
+           <DetailField label="Đã trả trước" value={formatPaidAmount(appointment.paidAmount)} />
+           <DetailField label="Còn phải trả" value={formatPrice(Math.max(appointment.totalPrice - appointment.paidAmount, 0))} />
+           <DetailField label="Thanh toán" value={appointment.isPaid ? "Đã thanh toán" : "Chưa thanh toán đủ"} />
         </DetailSection>
 
         <DetailSection title="Thông tin khám">
@@ -284,7 +294,7 @@ function AppointmentActions({
       active = false;
       controller.abort();
     };
-  }, [accountUuid, date, editOpen, item.appointment.appointmentAt, item.appointment.hospitalUuid]);
+  }, [accountUuid, date, editOpen, item.appointment.appointmentAt, item.appointment.doctorUuid, item.appointment.hospitalUuid]);
 
   function openEditor() {
     setPatientName(item.appointment.patientName);
@@ -438,18 +448,34 @@ function MedicalServicesSection({ item }: { item: AppointmentPresentation }) {
     <section className="rounded-xl border bg-card p-5">
       <h2 className="text-lg font-bold">Danh sách dịch vụ khám</h2>
       {services.length ? (
-        <div className="mt-4 divide-y rounded-lg border">
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[42rem] text-left text-sm">
+            <thead className="border-b text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3 py-3 font-medium">STT</th>
+                <th className="px-3 py-3 font-medium">Tên</th>
+                <th className="px-3 py-3 font-medium">Mô tả</th>
+                <th className="px-3 py-3 text-right font-medium">Giá tiền</th>
+              </tr>
+            </thead>
+            <tbody>
           {services.map((service) => (
-            <div key={service.uuid} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <h3 className="font-semibold">{service.name}</h3>
-                {service.description ? <p className="mt-1 text-sm text-muted-foreground">{service.description}</p> : null}
-              </div>
-              <div className="shrink-0 text-sm font-semibold">
-                {service.price == null ? "" : formatPrice(service.price)}
-              </div>
-            </div>
+            <tr key={service.uuid} className="border-b last:border-b-0">
+              <td className="px-3 py-4 align-top text-muted-foreground">{services.indexOf(service) + 1}</td>
+              <td className="px-3 py-4 align-top font-semibold">{service.name}</td>
+              <td className="px-3 py-4 align-top text-muted-foreground">{service.description || "—"}</td>
+              <td className="whitespace-nowrap px-3 py-4 text-right align-top font-semibold">
+                <div>{service.price == null ? "—" : formatPrice(service.price)}</div>
+                {service.slug ? (
+                  <a href={`/dich-vu/${service.slug}`} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                    <ExternalLink aria-hidden="true" className="size-3" /> Xem dịch vụ
+                  </a>
+                ) : null}
+              </td>
+            </tr>
           ))}
+            </tbody>
+          </table>
         </div>
       ) : (
         <p className="mt-4 text-sm text-muted-foreground">Chưa có dịch vụ khám được ghi nhận.</p>
@@ -462,6 +488,33 @@ function DetailField({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0"><dt className="text-xs font-medium text-muted-foreground">{label}</dt><dd className="mt-1 break-words text-sm font-semibold leading-6">{value}</dd></div>;
 }
 
+type InsuranceState =
+  | { status: "idle" | "loading" }
+  | { status: "success"; code: string; data: import("@/types/insurance").InsuranceIdentity }
+  | { status: "error"; code: string; message: string };
+
+function InsuranceField({ code, state }: { code: string; state: InsuranceState }) {
+  if (!code) return <DetailField label="Mã bảo hiểm y tế" value="Lịch hẹn không sử dụng bảo hiểm y tế." />;
+  if (state.status === "success" && state.code === code) {
+    const { medical, patient } = state.data;
+    return (
+      <div className="min-w-0 sm:col-span-2">
+        <dt className="text-xs font-medium text-muted-foreground">Mã bảo hiểm y tế</dt>
+        <dd className="mt-1 grid gap-1 text-sm font-semibold leading-6 sm:grid-cols-2">
+          <span>Mã thẻ: {medical.insuranceCardCode}</span>
+          <span>Mã tham chiếu: {medical.refCode}</span>
+          <span>Người tham gia: {patient.name}</span>
+          <span>Thời hạn: {medical.validFrom} - {medical.validTo}</span>
+        </dd>
+      </div>
+    );
+  }
+  if (state.status === "error" && state.code === code) {
+    return <DetailField label="Mã bảo hiểm y tế" value={`${code} (${state.message})`} />;
+  }
+  return <DetailField label="Mã bảo hiểm y tế" value={`${code} (Đang tra cứu thông tin...)`} />;
+}
+
 function getGenderLabel(value: string) {
   if (value === "Male") return "Nam";
   if (value === "Female") return "Nữ";
@@ -470,8 +523,12 @@ function getGenderLabel(value: string) {
 
 function getDoctorName(item: AppointmentPresentation) {
   if (item.doctorName) return item.doctorName;
-  if (item.type === "doctor") return item.targetName;
+  if (item.appointment.doctorUuid) return "Bác sĩ đã được phân công";
   return "Chưa phân bác sĩ";
+}
+
+function formatPaidAmount(amount: number) {
+  return `${new Intl.NumberFormat("vi-VN").format(amount)} ₫`;
 }
 
 function getStatusLabel(status: AppointmentStatus) {

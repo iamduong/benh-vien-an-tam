@@ -1,7 +1,8 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { CalendarClock, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { CalendarClock, Pencil, Plus, Trash2 } from "lucide-react";
+import { Switch } from "@base-ui/react/switch";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { INTERNAL_PAGE_SIZE, PortalPageHeader, PortalSection, PortalTable, StatusPill, PortalPagination } from "@/components/internal/portal-ui";
@@ -24,9 +25,24 @@ const dayNames = [
   "Thứ Sáu",
   "Thứ Bảy",
 ];
+const dateTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
+  dateStyle: "short",
+  timeStyle: "short",
+});
 
-type TimeWorkingVisibility = "current" | "deleted";
-const defaultVisibility: TimeWorkingVisibility = "current";
+type TimeWorkingFilters = {
+  dayOfWeek: string;
+  startTime: string;
+  endTime: string;
+  updatedAt: string;
+};
+
+const defaultFilters: TimeWorkingFilters = {
+  dayOfWeek: "all",
+  startTime: "",
+  endTime: "",
+  updatedAt: "",
+};
 
 export function TimeWorkingCatalogScreen() {
   const { success, error: showError } = useToast();
@@ -35,8 +51,8 @@ export function TimeWorkingCatalogScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState<TimeWorking | null>(null);
-  const [visibilityDraft, setVisibilityDraft] = useState<TimeWorkingVisibility>(defaultVisibility);
-  const [visibility, setVisibility] = useState<TimeWorkingVisibility>(defaultVisibility);
+  const [filterDraft, setFilterDraft] = useState(defaultFilters);
+  const [filters, setFilters] = useState(defaultFilters);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(INTERNAL_PAGE_SIZE);
 
@@ -68,9 +84,11 @@ export function TimeWorkingCatalogScreen() {
   }, [showError]);
 
   const filteredWorkings = workings.filter((working) =>
-    visibility === "deleted"
-      ? working.deletedAt.getTime() > 0
-      : working.deletedAt.getTime() === 0,
+    working.deletedAt.getTime() === 0 &&
+    (filters.dayOfWeek === "all" || String(working.dayOfWeek) === filters.dayOfWeek) &&
+    (!filters.startTime || working.startTime === filters.startTime) &&
+    (!filters.endTime || working.endTime === filters.endTime) &&
+    (!filters.updatedAt || working.updatedAt.toISOString().slice(0, 10) === filters.updatedAt),
   );
 
   const totalPages = Math.max(1, Math.ceil(filteredWorkings.length / pageSize));
@@ -87,7 +105,7 @@ export function TimeWorkingCatalogScreen() {
         dayOfWeek: value.dayOfWeek,
         startTime: value.startTime,
         endTime: value.endTime,
-        status: BaseStatus.Active,
+        status: editing?.status ?? BaseStatus.Active,
       };
       const response = editing
         ? await adminTimeWorkingService.update(editing.uuid, payload)
@@ -114,32 +132,24 @@ export function TimeWorkingCatalogScreen() {
     }
   }
 
-  async function toggleDeleted(working: TimeWorking) {
-    if (submitting) return;
-    const deleted = working.deletedAt.getTime() === 0;
-    if (!window.confirm(`${deleted ? "Xóa" : "Khôi phục"} khung giờ này?`))
-      return;
-
+  async function updateStatus(working: TimeWorking, enabled: boolean) {
+    if (submitting || working.deletedAt.getTime() > 0) return;
     setSubmitting(true);
     try {
-      if (deleted) await adminTimeWorkingService.delete(working.uuid);
-      else await adminTimeWorkingService.restore(working.uuid);
-      const now = new Date();
-      setWorkings((current) =>
-        current.map((item) =>
-          item.uuid === working.uuid
-            ? {
-                ...item,
-                deletedAt: deleted ? now : new Date(0),
-                updatedAt: now,
-              }
-            : item,
-        ),
-      );
-      success(deleted ? "Đã xóa khung giờ" : "Đã khôi phục khung giờ");
+      const response = await adminTimeWorkingService.update(working.uuid, {
+        dayOfWeek: working.dayOfWeek,
+        startTime: working.startTime,
+        endTime: working.endTime,
+        status: enabled ? BaseStatus.Active : BaseStatus.InActive,
+      });
+      const saved = response.data ?? response.data;
+      if (!saved) throw new Error("API không trả về trạng thái khung giờ");
+      const mapped = mapTimeWorking(saved);
+      setWorkings((current) => current.map((item) => item.uuid === mapped.uuid ? mapped : item));
+      success(enabled ? "Đã bật khung giờ" : "Đã tạm ngưng khung giờ");
     } catch (requestError) {
-      console.error("Không thể thay đổi khung giờ:", requestError);
-      showError(deleted ? "Không thể xóa khung giờ" : "Không thể khôi phục khung giờ");
+      console.error("Không thể cập nhật trạng thái khung giờ:", requestError);
+      showError("Không thể cập nhật trạng thái khung giờ");
     } finally {
       setSubmitting(false);
     }
@@ -149,46 +159,20 @@ export function TimeWorkingCatalogScreen() {
     dayNames[working.dayOfWeek],
     working.startTime,
     working.endTime,
-    working.deletedAt.getTime() > 0 ? (
-      <StatusPill key={`${working.uuid}-status`} tone="red">
-        Đã xóa
-      </StatusPill>
-    ) : (
-      <StatusPill key={`${working.uuid}-status`} tone="green">
-        Hoạt động
-      </StatusPill>
-    ),
-    <div key={`${working.uuid}-actions`} className="flex gap-1">
-      {working.deletedAt.getTime() === 0 ? (
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          disabled={submitting}
-          aria-label="Sửa khung giờ"
-          onClick={() => setEditing(working)}
-        >
-          <Pencil />
-        </Button>
-      ) : null}
-      <Button
-        type="button"
-        size="sm"
-        disabled={submitting}
-        variant={working.deletedAt.getTime() > 0 ? "outline" : "destructive"}
-        onClick={() => void toggleDeleted(working)}
-      >
-        {working.deletedAt.getTime() > 0 ? (
-          <>
-            <RotateCcw />
-            Khôi phục
-          </>
-        ) : (
-          <>
-            <Trash2 />
-            Xóa
-          </>
-        )}
+    <Switch.Root
+      key={`${working.uuid}-status`}
+      aria-label={`Trạng thái ${dayNames[working.dayOfWeek]} ${working.startTime} - ${working.endTime}`}
+      checked={working.status === BaseStatus.Active}
+      disabled={submitting}
+      onCheckedChange={(checked) => void updateStatus(working, checked)}
+      className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-slate-300 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked]:bg-primary data-[disabled]:cursor-wait data-[disabled]:opacity-60"
+    >
+      <Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" />
+    </Switch.Root>,
+    dateTimeFormatter.format(working.updatedAt),
+    <div key={`${working.uuid}-actions`} className="flex justify-center gap-1">
+      <Button type="button" size="sm" variant="outline" disabled={submitting} aria-label="Sửa khung giờ" onClick={() => setEditing(working)}>
+        <Pencil />Sửa
       </Button>
     </div>,
   ]);
@@ -217,36 +201,39 @@ export function TimeWorkingCatalogScreen() {
         description={`${workings.length} khung giờ đang hoạt động`}
       >
         <form
-          className="flex flex-wrap items-center justify-end gap-2 border-b p-4"
+          className="grid gap-3 border-b p-4 sm:grid-cols-2 lg:grid-cols-[minmax(10rem,1fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(11rem,1fr)_auto]"
           onSubmit={(event) => {
             event.preventDefault();
-            setVisibility(visibilityDraft);
+            setFilters(filterDraft);
             setPage(1);
           }}
           onReset={(event) => {
             event.preventDefault();
-            setVisibilityDraft(defaultVisibility);
-            setVisibility(defaultVisibility);
+            setFilterDraft(defaultFilters);
+            setFilters(defaultFilters);
             setPage(1);
           }}
         >
           <select
-            aria-label="Lọc trạng thái khung giờ"
-            value={visibilityDraft}
-            onChange={(event) => setVisibilityDraft(event.target.value as TimeWorkingVisibility)}
-            className="h-9 rounded-md border bg-white px-3 text-sm"
+            aria-label="Lọc theo ngày"
+            value={filterDraft.dayOfWeek}
+            onChange={(event) => setFilterDraft({ ...filterDraft, dayOfWeek: event.target.value })}
+            className="h-9 w-full rounded-md border bg-white px-3 text-sm"
           >
-            <option value="current">Khung giờ hiện hành</option>
-            <option value="deleted">Đã xóa</option>
+            <option value="all">Tất cả ngày</option>
+            {dayNames.map((day, index) => <option key={day} value={String(index)}>{day}</option>)}
           </select>
-          <div className="flex gap-2">
+          <Input type="time" aria-label="Lọc theo giờ bắt đầu" value={filterDraft.startTime} onChange={(event) => setFilterDraft({ ...filterDraft, startTime: event.target.value })} className="h-9 w-full" />
+          <Input type="time" aria-label="Lọc theo giờ kết thúc" value={filterDraft.endTime} onChange={(event) => setFilterDraft({ ...filterDraft, endTime: event.target.value })} className="h-9 w-full" />
+          <Input type="date" aria-label="Lọc theo ngày cập nhật" value={filterDraft.updatedAt} onChange={(event) => setFilterDraft({ ...filterDraft, updatedAt: event.target.value })} className="h-9 w-full" />
+          <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
             <Button type="submit">Lọc</Button>
             <Button type="reset" variant="outline">Đặt lại</Button>
           </div>
         </form>
         <PortalTable
           caption="Danh sách khung giờ làm việc"
-          columns={["Ngày", "Bắt đầu", "Kết thúc", "Trạng thái", "Thao tác"]}
+          columns={["Ngày", "Bắt đầu", "Kết thúc", "Trạng thái", "Cập nhật", "Thao tác"]}
           rows={rows}
         />
         <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredWorkings.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} />
@@ -372,7 +359,7 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal);
+    void Promise.resolve().then(() => load(controller.signal));
     return () => controller.abort();
   }, [load]);
 
@@ -443,8 +430,8 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
             <option value="all">Tất cả ngày</option>
             {dayNames.map((name, index) => <option key={name} value={index}>{name}</option>)}
           </select>
-          <Button type="submit" size="sm">Lọc</Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => {
+           <Button type="submit" className="h-10 px-5">Lọc</Button>
+           <Button type="button" variant="outline" className="h-10 px-5" onClick={() => {
             setDraftDay("all");
             setFilterDay("all");
             setWorkingPage(1);

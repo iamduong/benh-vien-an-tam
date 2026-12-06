@@ -166,14 +166,14 @@ export function PortalTable({
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b bg-[#f6f9fb] text-xs uppercase tracking-wide text-muted-foreground">
-            {columns.map((column) => <th key={column} scope="col" className="px-5 py-3 font-semibold">{column}</th>)}
+            {columns.map((column, columnIndex) => <th key={column} scope="col" className={`px-5 py-3 font-semibold ${columnIndex === columns.length - 1 ? "text-center" : ""}`}>{column}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y">
           {rows.map((row, rowIndex) => (
             <tr key={rowIndex} className="transition-colors hover:bg-[#f8fbfc]">
-              {row.map((cell, cellIndex) => (
-                <td key={cellIndex} className="whitespace-nowrap px-5 py-4 align-middle text-foreground first:font-medium">{cell}</td>
+                {row.map((cell, cellIndex) => (
+                  <td key={cellIndex} className={`whitespace-nowrap px-5 py-4 align-middle text-foreground first:font-medium ${cellIndex === row.length - 1 ? "text-center" : ""}`}>{cell}</td>
               ))}
             </tr>
           ))}

@@ -197,7 +197,13 @@ public sealed class AuthService(
 
         if (internalAccount)
         {
-            return new AuthStaffProfileResult(accountUuid);
+            var staffProfile = await dbContext.PatientProfiles
+                .AsNoTracking()
+                .SingleOrDefaultAsync(profile => profile.AccountUuid == accountUuid, cancellationToken);
+            return new AuthStaffProfileResult(
+                accountUuid,
+                staffProfile?.Name ?? string.Empty,
+                staffProfile?.Avatar ?? string.Empty);
         }
 
         throw new AppException(401, "Không tìm thấy hồ sơ của tài khoản.");
