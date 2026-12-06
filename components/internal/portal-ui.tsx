@@ -188,6 +188,7 @@ export const INTERNAL_PAGE_SIZE = 10;
 export function PortalPagination({
   page,
   pageSize = INTERNAL_PAGE_SIZE,
+  pageSizeOptions = [10, 20, 30, 40, 50],
   totalItems,
   onPageChange,
   onPageSizeChange,
@@ -195,6 +196,7 @@ export function PortalPagination({
 }: {
   page: number;
   pageSize?: number;
+  pageSizeOptions?: readonly number[];
   totalItems: number;
   onPageChange: (page: number) => void;
   onPageSizeChange?: (pageSize: number) => void;
@@ -223,7 +225,7 @@ export function PortalPagination({
               onChange={(event) => onPageSizeChange(Number(event.target.value))}
               className="h-8 rounded-md border bg-white px-2 text-sm text-foreground"
             >
-              {[10, 20, 30, 40, 50].map((size) => (
+              {pageSizeOptions.map((size) => (
                 <option key={size} value={size}>{size}</option>
               ))}
             </select>
