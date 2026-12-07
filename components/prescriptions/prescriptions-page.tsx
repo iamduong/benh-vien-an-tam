@@ -93,10 +93,6 @@ export function PrescriptionsPage() {
         </p>
       </div>
 
-      <div className="mt-7 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-        Mục “Đã thanh toán” chỉ phản ánh trạng thái của đơn thuốc. Hệ thống chưa có dữ liệu phương thức, mã giao dịch, biên lai hoặc hoàn tiền.
-      </div>
-
       <form
         key={currentParams}
         action="/tai-khoan/don-thuoc"
@@ -127,7 +123,6 @@ export function PrescriptionsPage() {
           >
             <option value="">Tất cả trạng thái</option>
             <option value={PrescriptionStatus.Unpaid}>Chưa thanh toán</option>
-            <option value={PrescriptionStatus.Paid}>Đã thanh toán</option>
             <option value={PrescriptionStatus.Cancelled}>Đã hủy</option>
           </FilterSelect>
           <div className="space-y-2">
@@ -261,7 +256,7 @@ function FilterSelect({
       <Label htmlFor={id}>{label}</Label>
       <select
         id={id}
-        className="h-8 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="h-10 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         {...props}
       >
         {children}

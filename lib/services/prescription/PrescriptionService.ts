@@ -38,11 +38,23 @@ export class PrescriptionService {
         "/prescriptions",
         { params: query, signal },
       );
+      const raw = response.data.data as PrescriptionList & {
+        items?: PrescriptionList["Items"];
+        page?: number;
+        pageSize?: number;
+        totalItems?: number;
+        totalPages?: number;
+      };
+      const items = raw.Items ?? raw.items ?? [];
       return {
         ...response.data,
         data: {
-          ...response.data.data,
-          Items: response.data.data.Items.map(hydrateSummary),
+          ...raw,
+          Items: items.map(hydrateSummary),
+          Page: raw.Page ?? raw.page ?? 1,
+          PageSize: raw.PageSize ?? raw.pageSize ?? query.pageSize ?? 20,
+          TotalItems: raw.TotalItems ?? raw.totalItems ?? items.length,
+          TotalPages: raw.TotalPages ?? raw.totalPages ?? 1,
         },
       };
     } catch (error) {

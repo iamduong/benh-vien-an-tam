@@ -23,11 +23,11 @@ type InternalSession = {
 };
 
 class InternalAuthService {
-  async login(phone: string, password: string) {
+  async login(identifier: string, password: string) {
     try {
       const response = await httpClient.post<ApiResponse<InternalSession>>(
         "/auth/login",
-        { phone, password },
+        { identifier, password },
       );
       const session = response.data.data;
       if (!session.role) {

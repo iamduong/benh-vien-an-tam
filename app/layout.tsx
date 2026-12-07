@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 
 import { AuthProvider } from "@/components/auth/auth-provider";
+import { ChatbotWidget } from "@/components/chatbot/chatbot-widget";
 import { SiteChrome } from "@/components/layout/site-chrome";
 import { ToastProvider } from "@/components/toast/toast-context";
 
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ToastProvider>
           <AuthProvider>
             <SiteChrome>{children}</SiteChrome>
+            <ChatbotWidget />
           </AuthProvider>
         </ToastProvider>
       </body>

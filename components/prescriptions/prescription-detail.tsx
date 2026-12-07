@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Building2, CalendarDays, CircleDollarSign, ExternalLink, Stethoscope } from "lucide-react";
+import { ArrowLeft, Bot, Building2, CalendarDays, CircleDollarSign, ExternalLink, Stethoscope } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -12,6 +12,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
 import { buttonVariants } from "@/components/ui/button";
 import { displayText, formatAppointmentDateTime, formatPrice } from "@/lib/format";
+import { openChatbot } from "@/lib/chatbot";
 import type { AsyncState } from "@/lib/http/response";
 import {
   PrescriptionServiceError,
@@ -111,6 +112,10 @@ function DetailContent({ view }: { view: PrescriptionView }) {
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <Link href={`/bac-si/${view.doctor.slug}`} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>Xem bác sĩ</Link>
           <Link href={`/co-so-y-te/${view.hospital.slug}`} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>Xem cơ sở</Link>
+          <button type="button" onClick={() => openChatbot({ type: "prescription", uuid: prescription.uuid })} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>
+            <Bot aria-hidden="true" />
+            Hỏi Chatbot
+          </button>
           {view.appointment ? (
             <Link href={`/tai-khoan/lich-hen/${view.appointment.uuid}`} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>Xem lịch hẹn liên kết</Link>
           ) : null}

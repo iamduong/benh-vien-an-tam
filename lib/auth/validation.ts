@@ -9,11 +9,21 @@ export function normalizePhone(phone: string) {
   return phone.replace(/[\s.-]/g, "");
 }
 
-export function validateLogin(values: LoginRequest): AuthFieldErrors {
+export function validateLogin(
+  values: LoginRequest | Pick<RegisterPatientRequest, "phone" | "password">,
+): AuthFieldErrors {
   const errors: AuthFieldErrors = {};
+  const usesIdentifier = "identifier" in values;
+  const identifier = usesIdentifier
+    ? values.identifier?.trim() ?? ""
+    : values.phone ?? "";
 
-  if (!phonePattern.test(normalizePhone(values.phone))) {
-    errors.phone = "Nhập số điện thoại Việt Nam hợp lệ.";
+  if (
+    !phonePattern.test(normalizePhone(identifier)) &&
+    !emailPattern.test(identifier)
+  ) {
+    errors[usesIdentifier ? "identifier" : "phone"] =
+      "Nhập số điện thoại hoặc email hợp lệ.";
   }
 
   if (!values.password) {
