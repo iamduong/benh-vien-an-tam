@@ -24,7 +24,7 @@ export function InternalAuthForm() {
     const formData = new FormData(event.currentTarget);
     try {
       await internalAuthService.login(
-        String(formData.get("phone") ?? ""),
+        String(formData.get("identifier") ?? ""),
         String(formData.get("password") ?? ""),
       );
       router.replace("/noi-bo");
@@ -39,8 +39,8 @@ export function InternalAuthForm() {
     <form onSubmit={handleSubmit} className="space-y-5">
       {error ? <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p> : null}
       <div className="space-y-2">
-        <Label htmlFor="internal-phone">Số điện thoại</Label>
-        <Input id="internal-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" required pattern="(?:\+84|0)(?:3|5|7|8|9)[0-9]{8}" placeholder="Nhập số điện thoại" className="h-11" />
+        <Label htmlFor="internal-identifier">Số điện thoại hoặc email</Label>
+        <Input id="internal-identifier" name="identifier" type="text" autoComplete="username" required placeholder="Nhập số điện thoại hoặc email" className="h-11" />
       </div>
 
       <div className="space-y-2">

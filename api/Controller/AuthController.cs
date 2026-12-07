@@ -30,6 +30,30 @@ public sealed class AuthController(AuthService authService) : ControllerBase
             "Đăng nhập thành công.");
     }
 
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await authService.ForgotPasswordAsync(request, cancellationToken);
+
+        return ApiResponse<object>.RequestSuccess(
+            null,
+            "Mật khẩu mới đã được gửi tới email của tài khoản.");
+    }
+
+    [HttpPost("patient/forgot-password")]
+    public async Task<IActionResult> ForgotPatientPassword(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await authService.ForgotPatientPasswordAsync(request, cancellationToken);
+
+        return ApiResponse<object>.RequestSuccess(
+            null,
+            "Mật khẩu mới đã được gửi tới email của tài khoản.");
+    }
+
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh(CancellationToken cancellationToken)
     {

@@ -81,7 +81,11 @@ export type AuthLoginResult =
   | { type: "patient"; session: AuthSession; apiSession: AuthApiSession }
   | { type: "management"; session: ManagementAuthSession };
 
-export type LoginRequest = Pick<Account, "phone" | "password">;
+export type LoginRequest = {
+  identifier?: string;
+  phone?: string;
+  password: string;
+};
 
 export type RegisterPatientRequest = {
   name: string;
@@ -94,6 +98,7 @@ export type RegisterPatientRequest = {
 };
 
 export type AuthField =
+  | "identifier"
   | "phone"
   | "password"
   | "name"

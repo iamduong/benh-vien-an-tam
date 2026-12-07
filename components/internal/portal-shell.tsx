@@ -238,7 +238,11 @@ function PortalNavigation({
               </Link>
             );
 
-            return mobile ? <SheetClose key={item.href} render={link} /> : <div key={item.href}>{link}</div>;
+            return mobile ? (
+              <SheetClose key={item.href} nativeButton={false} render={link} />
+            ) : (
+              <div key={item.href}>{link}</div>
+            );
           })}
         </div>
       ))}

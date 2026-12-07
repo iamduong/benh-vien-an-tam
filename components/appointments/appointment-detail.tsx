@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarPlus, ExternalLink, LoaderCircle, Pencil } from "lucide-react";
+import { ArrowLeft, Bot, CalendarPlus, ExternalLink, LoaderCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { getVietnamToday, toAppointmentIso } from "@/lib/booking/working-hours";
+import { openChatbot } from "@/lib/chatbot";
 import { displayText, formatAppointmentDateTime, formatPrice } from "@/lib/format";
 import type { AsyncState } from "@/lib/http/response";
 import {
@@ -172,6 +173,10 @@ function DetailContent({
         </div>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
           <Link href={`/co-so-y-te/${item.hospitalSlug}`} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>Xem cơ sở</Link>
+          <button type="button" onClick={() => openChatbot({ type: "appointment", uuid: appointment.uuid })} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto")}>
+            <Bot aria-hidden="true" />
+            Hỏi Chatbot
+          </button>
           {appointment.status === "Done" ? (
             <Link href={rebookHref} className={cn(buttonVariants(), "w-full sm:w-auto")}>
               <CalendarPlus aria-hidden="true" />

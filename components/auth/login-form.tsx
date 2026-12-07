@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/toast/toast-context";
-import { normalizePhone, validateLogin, type AuthFieldErrors } from "@/lib/auth/validation";
+import { validateLogin, type AuthFieldErrors } from "@/lib/auth/validation";
 import { AuthServiceError } from "@/lib/services/auth/AuthService";
 
 type LoginFormProps = {
@@ -22,7 +22,7 @@ export function LoginForm({ returnUrl, registered }: LoginFormProps) {
   const { login, logout } = useAuth();
   const toast = useToast();
   const router = useRouter();
-  const [phone, setPhone] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showRegistered, setShowRegistered] = useState(registered);
@@ -34,7 +34,7 @@ export function LoginForm({ returnUrl, registered }: LoginFormProps) {
     event.preventDefault();
     setShowRegistered(false);
     const credentials = {
-      phone: normalizePhone(phone),
+      identifier: identifier.trim(),
       password: password,
     };
     const nextErrors = validateLogin(credentials);
@@ -98,24 +98,23 @@ export function LoginForm({ returnUrl, registered }: LoginFormProps) {
       ) : null}
 
       <div className="space-y-2">
-        <Label htmlFor="phone">Số điện thoại</Label>
+        <Label htmlFor="identifier">Số điện thoại hoặc email</Label>
         <Input
-          id="phone"
-          name="phone"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          placeholder="Nhập số điện thoại"
-          value={phone}
-          aria-invalid={Boolean(errors.phone)}
-          aria-describedby={errors.phone ? "phone-error" : undefined}
+          id="identifier"
+          name="identifier"
+          type="text"
+          autoComplete="username"
+          placeholder="Nhập số điện thoại hoặc email"
+          value={identifier}
+          aria-invalid={Boolean(errors.identifier)}
+          aria-describedby={errors.identifier ? "identifier-error" : undefined}
           disabled={isSubmitting}
-          onChange={(event) => setPhone(event.target.value)}
+          onChange={(event) => setIdentifier(event.target.value)}
           className="h-10"
         />
-        {errors.phone ? (
-          <p id="phone-error" className="text-sm text-destructive">
-            {errors.phone}
+        {errors.identifier ? (
+          <p id="identifier-error" className="text-sm text-destructive">
+            {errors.identifier}
           </p>
         ) : null}
       </div>
@@ -155,6 +154,12 @@ export function LoginForm({ returnUrl, registered }: LoginFormProps) {
             {errors.password}
           </p>
         ) : null}
+      </div>
+
+      <div className="-mt-2 text-right">
+        <Link href="/quen-mat-khau" className="text-sm font-semibold text-primary hover:underline">
+          Quên mật khẩu?
+        </Link>
       </div>
 
       <Button type="submit" size="lg" className="h-11 w-full" disabled={isSubmitting}>

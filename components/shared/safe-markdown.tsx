@@ -5,10 +5,12 @@ export function SafeMarkdown({
   content,
   showImages = true,
   compact = false,
+  className,
 }: {
   content: string;
   showImages?: boolean;
   compact?: boolean;
+  className?: string;
 }) {
   const visibleContent = showImages
     ? content
@@ -20,7 +22,7 @@ export function SafeMarkdown({
   }
 
   return (
-    <div className="space-y-4 leading-7 text-muted-foreground">
+    <div className={`space-y-4 leading-7 text-muted-foreground ${className ?? ""}`}>
       {blocks.map((block, index) => {
         if (block.type === "unordered-list") {
           return (
