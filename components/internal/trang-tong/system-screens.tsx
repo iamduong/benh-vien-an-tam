@@ -7,6 +7,7 @@ import {
   MedicalServicesManagementScreen,
   MedicinesManagementScreen,
 } from "@/components/internal/trang-tong/system-management/catalog-management-screens";
+import { SystemReportsScreen } from "@/components/internal/trang-tong/system-management/system-reports-screen";
 import { TimeWorkingCatalogScreen } from "@/components/internal/trang-tong/working-hours-screens";
 
 export function SystemScreens({ slug }: { slug: string }) {
@@ -30,15 +31,6 @@ function SystemDashboard() {
     <ApiImplementationRequired
       title="Tổng quan hệ thống"
       description="Chưa có API tổng hợp dữ liệu vận hành toàn hệ thống."
-    />
-  );
-}
-
-function SystemReportsScreen() {
-  return (
-    <ApiImplementationRequired
-      title="Báo cáo hệ thống"
-      description="Chưa có API báo cáo và thống kê toàn hệ thống."
     />
   );
 }

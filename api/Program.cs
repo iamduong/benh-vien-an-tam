@@ -49,6 +49,7 @@ builder.Services.Configure<JwtSetting>(builder.Configuration.GetSection("Jwt"));
 builder.Services.Configure<CloudSetting>(builder.Configuration.GetSection("Cloud"));
 
 // Common services
+builder.Services.AddSingleton<SystemTelemetryService>();
 builder.Services.AddScoped<PasswordHasher>();
 builder.Services.AddScoped<Jwt>();
 builder.Services.AddScoped<Sepay>();
@@ -71,6 +72,7 @@ builder.Services.AddScoped<DoctorProfileService>();
 builder.Services.AddScoped<PrescriptionService>();
 builder.Services.AddScoped<PatientPrescriptionService>();
 builder.Services.AddScoped<DoctorAppointmentService>();
+builder.Services.AddScoped<DoctorDashboardService>();
 builder.Services.AddScoped<ClinicalExaminationService>();
 builder.Services.AddScoped<PrescriptionManagementService>();
 
@@ -87,6 +89,7 @@ builder.Services.AddScoped<MedicalServiceService>();
 builder.Services.AddScoped<ReviewsService>();
 builder.Services.AddScoped<SidebarService>();
 builder.Services.AddScoped<WarehouseService>();
+builder.Services.AddScoped<SystemReportService>();
 
 // PostgreSQL
 builder.Services.AddDbContext<DBContext>(options =>
@@ -182,6 +185,7 @@ app.UseCors("AllowFrontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<SystemTelemetryMiddleware>();
 
 app.MapControllers();
 
