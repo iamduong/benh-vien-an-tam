@@ -556,15 +556,52 @@ export function TicketForm({
 
 export function TicketDetail({ ticket, isImport, busy, onClose, onPrint, onEdit, onConfirm, onCancelTicket, cancelLabel = "Hủy" }: { ticket: WarehouseTicket; isImport: boolean; busy: boolean; onClose: () => void; onPrint: () => void; onEdit?: () => void; onConfirm?: () => void; onCancelTicket?: () => void; cancelLabel?: string }) {
   return (
-    <PortalSection title={`Chi tiết ${ticketCode(ticket)}`} description="Thông tin đối chiếu phiếu và các mặt hàng" action={<div className="flex flex-wrap gap-2">{onEdit ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onEdit}><Pencil />Chỉnh sửa</Button> : null}{onConfirm ? <Button type="button" size="sm" disabled={busy} onClick={onConfirm}><Check />Duyệt</Button> : null}{onCancelTicket ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onCancelTicket}>{cancelLabel}</Button> : null}<Button type="button" size="sm" variant="outline" onClick={onPrint}><FileDown />Xuất PDF</Button><Button type="button" size="icon-sm" variant="ghost" aria-label="Đóng chi tiết" onClick={onClose}><X /></Button></div>}>
+    <PortalSection title={`Chi tiết ${ticketCode(ticket)}`} 
+      description="Thông tin đối chiếu phiếu và các mặt hàng" 
+      action={<div className="flex flex-wrap gap-2">{onEdit ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onEdit}><Pencil />Chỉnh sửa</Button> : null}{onConfirm ? <Button type="button" size="sm" disabled={busy} onClick={onConfirm}><Check />Duyệt</Button> : null}{onCancelTicket ? <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onCancelTicket}>{cancelLabel}</Button> : null}<Button type="button" size="sm" variant="outline" onClick={onPrint}><FileDown />Xuất PDF</Button><Button type="button" size="icon-sm" variant="ghost" aria-label="Đóng chi tiết" onClick={onClose}><X /></Button></div>}>
       <div className="grid gap-4 border-b p-5 sm:grid-cols-2 lg:grid-cols-4">
         <Detail label="Mã phiếu" value={ticketCode(ticket)} mono />
         <Detail label={isImport ? "Nhà cung cấp" : "Xuất từ"} value={isImport ? ticket.providerName || "—" : "Kho thuốc bệnh viện"} />
         <Detail label="Ngày tạo" value={dateTime.format(new Date(ticket.createdAt))} />
         <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Trạng thái</p><div className="mt-1.5"><TicketStatus status={ticket.status} /></div></div>
       </div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[42rem] text-left text-sm"><thead><tr className="border-b bg-[#f6f9fb] text-xs uppercase tracking-wide text-muted-foreground"><th className="px-5 py-3">#</th><th className="px-5 py-3">Tên thuốc</th><th className="px-5 py-3">Đơn vị</th><th className="px-5 py-3 text-right">Số lượng</th><th className="px-5 py-3 text-right">Đơn giá</th><th className="px-5 py-3 text-right">Thành tiền</th></tr></thead><tbody className="divide-y">{ticket.details.map((item, index) => <tr key={`${item.medicineUuid}-${index}`}><td className="px-5 py-3 text-muted-foreground">{index + 1}</td><td className="px-5 py-3 font-medium">{item.medicineName}</td><td className="px-5 py-3">{getMedicineUnitLabel(item.unit)}</td><td className="px-5 py-3 text-right">{item.quantity}</td><td className="px-5 py-3 text-right">{money.format(item.price)}</td><td className="px-5 py-3 text-right font-semibold">{money.format(item.quantity * item.price)}</td></tr>)}</tbody><tfoot><tr className="border-t bg-[#fbfdfe]"><td colSpan={3} className="px-5 py-4 font-semibold">Tổng cộng</td><td className="px-5 py-4 text-right font-semibold">{ticket.details.reduce((sum, item) => sum + item.quantity, 0)}</td><td /><td className="px-5 py-4 text-right text-base font-bold text-primary">{money.format(ticketTotal(ticket))}</td></tr></tfoot></table></div>
-      <div className="border-t p-5"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Ghi chú</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6">{ticket.note || "Không có ghi chú."}</p></div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[42rem] text-left text-sm">
+          <thead>
+            <tr className="border-b bg-[#f6f9fb] text-xs uppercase tracking-wide text-muted-foreground">
+              <th className="px-5 py-3">#</th>
+              <th className="px-5 py-3">Tên thuốc</th>
+              <th className="px-5 py-3">Đơn vị</th>
+              <th className="px-5 py-3 text-right">Số lượng</th>
+              <th className="px-5 py-3 text-right">Đơn giá</th>
+              <th className="px-5 py-3 text-right">Thành tiền</th>
+              </tr>
+          </thead>
+          <tbody className="divide-y">
+            {ticket.details.map((item, index) => 
+            <tr key={`${item.medicineUuid}-${index}`}>
+              <td className="px-5 py-3 text-muted-foreground">{index + 1}</td>
+              <td className="px-5 py-3 font-medium">{item.medicineName}</td>
+              <td className="px-5 py-3">{getMedicineUnitLabel(item.unit)}</td>
+              <td className="px-5 py-3 text-right">{item.quantity}</td>
+              <td className="px-5 py-3 text-right">{money.format(item.price)}</td>
+              <td className="px-5 py-3 text-right font-semibold">{money.format(item.quantity * item.price)}</td>
+            </tr>)}
+          </tbody>
+          <tfoot>
+            <tr className="border-t bg-[#fbfdfe]">
+              <td colSpan={3} className="px-5 py-4 font-semibold">Tổng cộng</td>
+              <td className="px-5 py-4 text-right font-semibold">{ticket.details.reduce((sum, item) => sum + item.quantity, 0)}</td>
+              <td />
+              <td className="px-5 py-4 text-right text-base font-bold text-primary">{money.format(ticketTotal(ticket))}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div className="border-t p-5">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Ghi chú</p>
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{ticket.note || "Không có ghi chú."}</p>
+      </div>
     </PortalSection>
   );
 }
