@@ -61,4 +61,42 @@ public sealed class WarehouseController(WarehouseService service) : ControllerBa
     public Task<IActionResult> RejectImport(Guid uuid, CancellationToken cancellationToken) => Service.RejectImport(uuid, cancellationToken);
     [HttpPost("exports/{uuid:guid}/reject")]
     public Task<IActionResult> RejectExport(Guid uuid, CancellationToken cancellationToken) => Service.RejectExport(uuid, cancellationToken);
+
+    [HttpGet("reports/movements")]
+    public Task<IActionResult> GetMovementReport(
+        [FromQuery] WarehouseMovementReportQuery query,
+        CancellationToken cancellationToken) => Service.GetMovementReport(query, cancellationToken);
+
+    [HttpGet("reports/options")]
+    public Task<IActionResult> GetReportOptions(CancellationToken cancellationToken) =>
+        Service.GetReportOptions(cancellationToken);
+
+    [HttpGet("reports/tickets/{type}/{uuid:guid}")]
+    public Task<IActionResult> GetReportTicket(WarehouseReportTicketType type, Guid uuid,
+        CancellationToken cancellationToken) => Service.GetReportTicket(type, uuid, cancellationToken);
+
+    [HttpGet("reports/stock")]
+    public Task<IActionResult> GetStockReport(
+        [FromQuery] WarehouseStockReportQuery query,
+        CancellationToken cancellationToken) => Service.GetStockReport(query, cancellationToken);
+
+    [HttpGet("reports/stock-card")]
+    public async Task<IActionResult> GetStockCard(
+        [FromQuery] WarehouseStockReportQuery query,
+        CancellationToken cancellationToken)
+    {
+        if (query.MedicineUuid is not Guid medicineUuid || medicineUuid == Guid.Empty)
+        {
+            return BadRequest(new { message = "Vui lòng chọn thuốc để xem thẻ kho." });
+        }
+
+        return await Service.GetStockCard(query, cancellationToken);
+    }
+
+    [HttpGet("reports/stock/export")]
+    public Task<IActionResult> ExportStockReport(
+        [FromQuery] WarehouseStockReportQuery query,
+        CancellationToken cancellationToken,
+        [FromQuery] WarehouseReportExportFormat format = WarehouseReportExportFormat.Xlsx) =>
+        Service.ExportStockReport(query, format, cancellationToken);
 }
