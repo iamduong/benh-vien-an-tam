@@ -59,6 +59,7 @@ export function MobileNavigation({
             return (
               <SheetClose
                 key={item.href}
+                nativeButton={false}
                 render={
                   <Link
                     href={item.href}
@@ -92,6 +93,7 @@ export function MobileNavigation({
             </SheetClose>
           ) : (
             <SheetClose
+              nativeButton={false}
               render={
                 <Link
                   href="/dang-nhap"

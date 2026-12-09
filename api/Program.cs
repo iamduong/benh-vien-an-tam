@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using api.Lib;
+using api.Lib.Chatbot;
 using api.Lib.Setting;
 using api.Middleware;
 using api.Service;
@@ -47,13 +48,29 @@ builder.Services.Configure<SepaySetting>(builder.Configuration.GetSection("Sepay
 builder.Services.Configure<JwtSetting>(builder.Configuration.GetSection("Jwt"));
 // Cloud configuration
 builder.Services.Configure<CloudSetting>(builder.Configuration.GetSection("Cloud"));
+builder.Services.Configure<SmtpSetting>(builder.Configuration.GetSection("SMTP"));
+builder.Services.Configure<RedisSetting>(builder.Configuration.GetSection("Redis"));
+builder.Services.Configure<ChatbotSetting>(builder.Configuration.GetSection("Chatbot"));
+
+var redisSetting = builder.Configuration.GetSection("Redis").Get<RedisSetting>()
+    ?? new RedisSetting();
+builder.Services.AddStackExchangeRedisCache(options =>
+{
+    options.Configuration = redisSetting.ConnectionString;
+    options.InstanceName = redisSetting.InstanceName;
+});
 
 // Common services
 builder.Services.AddScoped<PasswordHasher>();
 builder.Services.AddScoped<Jwt>();
 builder.Services.AddScoped<Sepay>();
 builder.Services.AddScoped<Cloud>();
+builder.Services.AddScoped<SMTP>();
 builder.Services.AddScoped<Insurance>();
+builder.Services.AddHttpClient<Chatbot>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
 
 // Application services
 builder.Services.AddScoped<AuthService>();
@@ -88,6 +105,8 @@ builder.Services.AddScoped<ReviewsService>();
 builder.Services.AddScoped<SidebarService>();
 builder.Services.AddScoped<SystemOverviewService>();
 builder.Services.AddScoped<WarehouseService>();
+builder.Services.AddScoped<ChatbotKnowledgeService>();
+builder.Services.AddScoped<ChatbotContextService>();
 
 // PostgreSQL
 builder.Services.AddDbContext<DBContext>(options =>

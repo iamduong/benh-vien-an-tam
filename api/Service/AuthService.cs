@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using api.Contract;
 using api.Contract.Auth;
 using api.Lib;
@@ -15,10 +16,13 @@ public sealed class AuthService(
     DBContext dbContext,
     PasswordHasher passwordHasher,
     Jwt jwt,
-    IOptions<JwtSetting> jwtOptions
+    IOptions<JwtSetting> jwtOptions,
+    IOptions<SmtpSetting> smtpOptions,
+    SMTP smtp
 )
 {
     private readonly JwtSetting _jwtSetting = jwtOptions.Value;
+    private readonly SmtpSetting _smtpSetting = smtpOptions.Value;
 
     public async Task<RegisterResult> RegisterAsync(
         RegisterRequest request,
@@ -89,11 +93,22 @@ public sealed class AuthService(
 
     public async Task<LoginResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
-        var phone = NormalizePhone(request.Phone);
+        var identifier = string.IsNullOrWhiteSpace(request.Identifier)
+            ? request.Phone?.Trim()
+            : request.Identifier.Trim();
+
+        if (string.IsNullOrWhiteSpace(identifier))
+        {
+            throw new AppException(400, "Số điện thoại hoặc email là bắt buộc.");
+        }
+
+        var phone = NormalizePhone(identifier);
+        var email = identifier.ToLowerInvariant();
         var account = await dbContext.Accounts
             .AsNoTracking()
             .SingleOrDefaultAsync(
-                item => item.Phone == phone && item.DeletedAt == null,
+                item => item.DeletedAt == null &&
+                    (item.Phone == phone || item.Email == email),
                 cancellationToken);
 
         if (account is null)
@@ -114,6 +129,74 @@ public sealed class AuthService(
         var profile = await FindProfileAsync(account.Uuid, cancellationToken);
 
         return await CreateLoginResultAsync(account, profile, cancellationToken);
+    }
+
+    public async Task ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await ResetPasswordAsync(request, managementOnly: true, cancellationToken);
+    }
+
+    public async Task ForgotPatientPasswordAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await ResetPasswordAsync(request, managementOnly: false, cancellationToken);
+    }
+
+    private async Task ResetPasswordAsync(
+        ForgotPasswordRequest request,
+        bool managementOnly,
+        CancellationToken cancellationToken)
+    {
+        var identifier = request.Identifier.Trim();
+        var normalizedPhone = NormalizePhone(identifier);
+        var normalizedEmail = identifier.ToLowerInvariant();
+
+        var account = await dbContext.Accounts
+            .SingleOrDefaultAsync(
+                item => item.DeletedAt == null &&
+                    (item.RoleUuid != null) == managementOnly &&
+                    (managementOnly ||
+                        dbContext.PatientProfiles.Any(
+                            profile => profile.AccountUuid == item.Uuid)) &&
+                    (item.Phone == normalizedPhone || item.Email == normalizedEmail),
+                cancellationToken);
+
+        if (account is null || string.IsNullOrWhiteSpace(account.Email))
+        {
+            var accountType = managementOnly ? "quản trị" : "người bệnh";
+            throw new AppException(404, $"Không tìm thấy tài khoản {accountType} phù hợp.");
+        }
+
+        var name = managementOnly
+            ? await dbContext.DoctorProfiles
+                .Where(profile => profile.AccountUuid == account.Uuid && profile.DeletedAt == null)
+                .Select(profile => profile.Name)
+                .SingleOrDefaultAsync(cancellationToken)
+            : await dbContext.PatientProfiles
+                .Where(profile => profile.AccountUuid == account.Uuid)
+                .Select(profile => profile.Name)
+                .SingleOrDefaultAsync(cancellationToken);
+
+        var newPassword = GenerateTemporaryPassword();
+        account.Password = passwordHasher.Hash(newPassword);
+        account.UpdatedAt = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        await smtp.SendNewPasswordAsync(
+            new SmtpType.NewPasswordEmail(
+                account.Email,
+                string.IsNullOrWhiteSpace(name) ? "bạn" : name,
+                newPassword,
+                managementOnly
+                    ? _smtpSetting.ManagementUrl
+                    : _smtpSetting.PatientUrl,
+                managementOnly
+                    ? "trang quản lý Bệnh viện An Tâm"
+                    : "trang Bệnh viện An Tâm"),
+            cancellationToken);
     }
 
     public async Task<LoginResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
@@ -279,5 +362,24 @@ public sealed class AuthService(
         return normalized.StartsWith("+84", StringComparison.Ordinal)
             ? $"0{normalized[3..]}"
             : normalized;
+    }
+
+    private static string GenerateTemporaryPassword()
+    {
+        const string characters =
+            "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        Span<byte> bytes = stackalloc byte[8];
+        RandomNumberGenerator.Fill(bytes);
+
+        return string.Create(
+            bytes.Length,
+            bytes,
+            (result, source) =>
+            {
+                for (var index = 0; index < source.Length; index++)
+                {
+                    result[index] = characters[source[index] % characters.Length];
+                }
+            });
     }
 }
