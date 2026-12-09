@@ -49,6 +49,8 @@ import { HospitalWorkingScreen } from "@/components/internal/trang-tong/working-
 import { DoctorShiftAssignmentScreen } from "@/components/internal/trang-tong/doctor-shift-assignment-screen";
 import { HospitalReviewsScreen } from "@/components/internal/trang-tong/hospital-reviews-screen";
 import { BranchAppointmentsScreen } from "@/components/internal/trang-tong/branch-appointments-screen";
+import { BranchOverviewScreen } from "@/components/internal/trang-tong/branch-overview-screen";
+import { BranchReportsScreen } from "@/components/internal/trang-tong/branch-reports-screen";
 import { markdownToPlainText } from "@/lib/format";
 import {
   hospitalService,
@@ -104,12 +106,7 @@ export function BranchScreens({ slug }: { slug: string }) {
 }
 
 function HospitalDashboard() {
-  return (
-    <ApiImplementationRequired
-      title="Tổng quan chi nhánh"
-      description="Chưa có API tổng hợp dashboard vận hành chi nhánh."
-    />
-  );
+  return <BranchOverviewScreen />;
 }
 
 function HospitalProfileScreen() {
@@ -1965,12 +1962,7 @@ function HospitalPrescriptionsScreen() {
 }
 
 function HospitalReportsScreen() {
-  return (
-    <ApiImplementationRequired
-      title="Báo cáo vận hành chi nhánh"
-      description="Chưa có API báo cáo và thống kê theo kỳ của chi nhánh."
-    />
-  );
+  return <BranchReportsScreen />;
 }
 
 function HospitalAuditScreen() {
