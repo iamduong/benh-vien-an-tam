@@ -30,3 +30,47 @@ public sealed class CreateExportTicketRequest
     [StringLength(1000)] public string Note { get; init; } = string.Empty;
     [MinLength(1)] public IReadOnlyList<StockTicketDetailRequest> Details { get; init; } = [];
 }
+
+public enum WarehouseReportTicketType
+{
+    Import,
+    Export
+}
+
+public enum WarehouseReportTicketStatus
+{
+    Pending,
+    Confirmed,
+    Cancelled,
+    Rejected
+}
+
+public enum WarehouseReportExportFormat
+{
+    Xlsx,
+    Pdf
+}
+
+public class WarehouseStockReportQuery : IValidatableObject
+{
+    [Required] public DateOnly? From { get; init; }
+    [Required] public DateOnly? To { get; init; }
+
+    public Guid? MedicineUuid { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (From > To)
+        {
+            yield return new ValidationResult(
+                "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.", [nameof(From), nameof(To)]);
+        }
+    }
+}
+
+public sealed class WarehouseMovementReportQuery : WarehouseStockReportQuery
+{
+    public Guid? ProviderUuid { get; init; }
+    public WarehouseReportTicketStatus? Status { get; init; }
+    public WarehouseReportTicketType? Type { get; init; }
+}

@@ -88,11 +88,11 @@ function DetailContent({ view }: { view: PrescriptionView }) {
   const prescription = view.prescription;
   return (
     <>
-      <section className="mt-6 rounded-2xl border bg-card p-5 sm:p-7">
+      <section className="mt-6 rounded-xl border bg-white p-5 shadow-sm sm:p-7">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-primary">Chi tiết đơn thuốc</p>
-            <h1 className="mt-2 break-words text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="mt-2 break-words text-2xl font-bold tracking-tight text-[#173b57] sm:text-3xl">
               Đơn ngày {formatAppointmentDateTime(prescription.createdAt)}
             </h1>
             <p className="mt-2 break-all text-sm text-muted-foreground">
@@ -122,8 +122,8 @@ function DetailContent({ view }: { view: PrescriptionView }) {
         </div>
       </section>
 
-      <section className="mt-6 rounded-xl border bg-card p-5 sm:p-7">
-        <h2 className="text-xl font-bold">Hướng dẫn dùng thuốc</h2>
+       <section className="mt-6 rounded-xl border bg-white p-5 shadow-sm sm:p-7">
+         <h2 className="text-xl font-bold text-[#173b57]">Hướng dẫn dùng thuốc</h2>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
           Dùng thuốc đúng liều và ghi chú của bác sĩ. Không tự ý thay đổi liệu trình.
         </p>
@@ -132,20 +132,20 @@ function DetailContent({ view }: { view: PrescriptionView }) {
             {view.details.map(({ detail, medicine }, index) => {
               const unit = getMedicineUnitLabel(medicine.unit);
               return (
-                <article key={detail.uuid} className="rounded-xl border p-4 sm:p-5">
+                <article key={detail.uuid} className="rounded-lg border bg-white p-4 sm:p-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-primary">Thuốc {index + 1}</p>
-                      <h3 className="mt-1 break-words text-lg font-bold">{medicine.name}</h3>
+                      <h3 className="mt-1 break-words text-lg font-bold text-[#173b57]">{medicine.name}</h3>
                       <p className="mt-1 text-sm leading-6 text-muted-foreground">{displayText(medicine.description)}</p>
                     </div>
                     {detail.isExternal ? (
-                      <span className="inline-flex w-fit items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                        <span className="inline-flex w-fit items-center gap-1 text-xs font-medium text-amber-700">
                         <ExternalLink aria-hidden="true" className="size-3" />Thuốc ngoài
                       </span>
                     ) : null}
                   </div>
-                  <dl className="mt-4 grid gap-3 rounded-lg bg-muted/50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                  <dl className="mt-4 grid gap-3 rounded-lg border bg-[#fbfdfe] p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
                     <MedicineFact label="Số lượng" value={`${detail.quantity} ${unit}`} />
                     <MedicineFact label="Mỗi lần" value={`${detail.quantityPerDose} ${unit}`} />
                     <MedicineFact label="Tần suất" value={`${detail.dosesPerDay} lần/ngày`} />
@@ -156,8 +156,8 @@ function DetailContent({ view }: { view: PrescriptionView }) {
                     <MedicineFact label="Đơn giá / thành tiền" value={`${formatPrice(detail.price)} / ${formatPrice(detail.quantity * detail.price)}`} />
                   </div>
                   {detail.isExternal ? (
-                    <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-900">
-                      Thuốc này được đánh dấu mua bên ngoài và vẫn được tính vào tổng dự kiến theo đơn giá trên đơn.
+                     <p className="mt-4 border-t pt-3 text-sm leading-6 text-muted-foreground">
+                       Thuốc này được mua ngoài bệnh viện và không thuộc tồn kho của cơ sở.
                     </p>
                   ) : null}
                 </article>
@@ -170,11 +170,11 @@ function DetailContent({ view }: { view: PrescriptionView }) {
       </section>
 
       <section className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="rounded-xl border bg-card p-5">
-          <h2 className="font-bold">Ghi chú của đơn</h2>
+         <div className="rounded-xl border bg-white p-5 shadow-sm">
+           <h2 className="font-bold text-[#173b57]">Ghi chú của đơn</h2>
           <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{displayText(prescription.note)}</p>
         </div>
-        <div className="rounded-xl border bg-muted/40 p-5">
+         <div className="rounded-xl border bg-white p-5 shadow-sm">
           <p className="text-sm font-medium text-muted-foreground">Tổng đơn thuốc</p>
           <p className="mt-2 text-2xl font-bold text-primary">{formatPrescriptionTotal(view.totalAmount)}</p>
           <p className="mt-3 text-xs leading-5 text-muted-foreground">
@@ -186,24 +186,15 @@ function DetailContent({ view }: { view: PrescriptionView }) {
         </div>
       </section>
 
-      <details className="mt-6 rounded-xl border bg-card p-5 text-sm">
-        <summary className="cursor-pointer font-semibold">Thông tin định danh</summary>
-        <dl className="mt-4 grid gap-3 break-all text-muted-foreground sm:grid-cols-2">
-          <MedicineFact label="patientProfileUuid" value={prescription.patientProfileUuid} />
-          <MedicineFact label="doctorProfileUuid" value={prescription.doctorProfileUuid} />
-          <MedicineFact label="hospitalUuid" value={prescription.hospitalUuid} />
-          <MedicineFact label="Cập nhật lần cuối" value={formatAppointmentDateTime(prescription.updatedAt)} />
-        </dl>
-      </details>
     </>
   );
 }
 
 function SummaryFact({ icon: Icon, label, value }: { icon: typeof CalendarDays; label: string; value: string }) {
   return (
-    <div className="flex min-w-0 items-start gap-3 rounded-lg bg-muted/50 p-3">
+    <div className="flex min-w-0 items-start gap-3 rounded-lg border bg-[#fbfdfe] p-3">
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-      <div className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words font-semibold">{value}</p></div>
+      <div className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-words font-semibold text-[#173b57]">{value}</p></div>
     </div>
   );
 }

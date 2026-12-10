@@ -119,6 +119,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
         dosesPerDay: number;
         duration: number;
         note: string;
+        isExternal: boolean;
     }>>([]);
     const [prescriptionNote, setPrescriptionNote] = useState("");
 
@@ -171,6 +172,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                             dosesPerDay: d.dosesPerDay,
                             duration: d.duration,
                             note: d.note,
+                            isExternal: d.isExternal,
                         }))
                     );
                 }
@@ -279,6 +281,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                     dosesPerDay: p.dosesPerDay,
                     duration: p.duration,
                     note: p.note,
+                    isExternal: p.isExternal,
                 }))
             );
             // Hiển thị thông báo thành công
@@ -517,7 +520,10 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                                                     {
                                                         prescriptionItems.map((pItem, idx) => (
                                                             <tr key={idx} className="hover:bg-slate-50/80" >
-                                                                <td className="px-4 py-3 font-medium text-slate-800" > {pItem.medicineName} </td>
+                                                                        <td className="px-4 py-3 font-medium text-slate-800">
+                                                                            <div>{pItem.medicineName}</div>
+                                                                            {pItem.isExternal ? <div className="mt-0.5 text-xs font-normal text-amber-700">* Ngoài kho bệnh viện</div> : null}
+                                                                        </td>
                                                                 < td className="px-3 py-3 text-center font-semibold text-slate-800" > {pItem.quantity} </td>
                                                                  < td className="px-3 py-3 text-center text-xs" > {getMedicineUnitLabel(pItem.unit)} </td>
                                                                 < td className="px-4 py-3 text-xs text-slate-600" >
@@ -526,7 +532,7 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                                                                 </td>
                                                                 {prescriptionStatus === "Unpaid" && (
                                                                     <td className="px-4 py-3 text-right" >
-                                                                        <button
+                                                                    <button
                                                                             type="button"
                                                                             onClick={() => setPrescriptionItems((prev) => prev.filter((_, i) => i !== idx))}
                                                                             className="text-xs font-medium text-red-600 hover:text-red-800 hover:underline"
@@ -621,8 +627,20 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                                                                 className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-[#f6f9fb]"
                                                             >
                                                                 <span className="min-w-0">
-                                                                    <span className="block truncate font-medium text-[#173b57]">{med.name}</span>
-                                                                    <span className="mt-0.5 block text-xs text-muted-foreground">Đơn vị: {getMedicineUnitLabel(String(med.unit ?? "Other"))}</span>
+                                                                    <span className="block truncate font-medium text-[#173b57]">
+                                                                        {med.name}
+                                                                    </span>
+                                                                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                                                                        Đơn vị: {getMedicineUnitLabel(String(med.unit ?? "Other"))}
+                                                                    </span>
+                                                                </span>
+                                                                <span className={cn(
+                                                                    "shrink-0 text-xs font-semibold",
+                                                                    med.inventoryQuantity === null ? "text-amber-700" : "text-emerald-700",
+                                                                )}>
+                                                                    {med.inventoryQuantity === null
+                                                                        ? "* Ngoài kho bệnh viện"
+                                                                        : `Kho: ${med.inventoryQuantity}`}
                                                                 </span>
                                                             </button>
                                                         </li>
@@ -646,6 +664,13 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                                             placeholder="Chọn thuốc từ thanh tìm kiếm trên"
                                             className="bg-slate-50 text-slate-700 cursor-not-allowed"
                                         />
+                                        {selectedMedicine ? (
+                                            <p className={cn("text-xs", selectedMedicine.inventoryQuantity === null ? "text-amber-700" : "text-emerald-700")}>
+                                                {selectedMedicine.inventoryQuantity === null
+                                                    ? "* Thuốc ngoài kho bệnh viện"
+                                                    : `Kho: ${selectedMedicine.inventoryQuantity}`}
+                                            </p>
+                                        ) : null}
                                     </div>
                                     < div className="space-y-2" >
                                         <Label>Số lượng </Label>
@@ -717,8 +742,9 @@ export function AssignedCaseDetailScreen({ uuid }: { uuid: string }) {
                                                 quantity: Number(quantity) || 1,
                                                 quantityPerDose: Number(quantityPerDose) || 1,
                                                 dosesPerDay: Number(dosesPerDay) || 1,
-                                                duration: Number(duration) || 1,
-                                                note: usageNote,
+                                                 duration: Number(duration) || 1,
+                                                 note: usageNote,
+                                                 isExternal: selectedMedicine.inventoryQuantity === null,
                                             },
                                         ]);
                                         setSelectedMedicine(null);

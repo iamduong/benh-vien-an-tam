@@ -48,6 +48,10 @@ public class PaymentAppointmentSummary
     public int PaymentAmount { get; init; }
     public int RoundedPaymentAmount { get; init; }
     public bool HasPrescription { get; init; }
+    public int ServiceCount { get; init; }
+    public int PrescriptionMedicineCount { get; init; }
+    public string ServicePaymentStatus { get; init; } = "Unpaid";
+    public string PrescriptionStatus { get; init; } = "None";
     public bool IsPaid { get; init; }
     public string PaymentStatus { get; init; } = "Unpaid";
 }

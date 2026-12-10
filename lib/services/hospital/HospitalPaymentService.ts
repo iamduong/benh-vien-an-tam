@@ -20,6 +20,10 @@ export type PaymentAppointmentSummary = {
   paymentAmount: number;
   roundedPaymentAmount: number;
   hasPrescription: boolean;
+  serviceCount: number;
+  prescriptionMedicineCount: number;
+  servicePaymentStatus: "None" | "Unpaid" | "Deposited" | "Paid";
+  prescriptionStatus: "None" | "Unpaid" | "Paid" | "Cancelled";
   isPaid: boolean;
   paymentStatus: "Unpaid" | "Deposited" | "Paid";
 };
@@ -133,6 +137,14 @@ export class HospitalPaymentService {
     return this.createPayment(hospitalUuid, appointmentUuid, "transfer");
   }
 
+  async createCashPrescriptionPayment(hospitalUuid: Guid, appointmentUuid: Guid) {
+    return this.createPrescriptionPayment(hospitalUuid, appointmentUuid, "cash");
+  }
+
+  async createTransferPrescriptionPayment(hospitalUuid: Guid, appointmentUuid: Guid) {
+    return this.createPrescriptionPayment(hospitalUuid, appointmentUuid, "transfer");
+  }
+
   private async createPayment(hospitalUuid: Guid, appointmentUuid: Guid, method: "cash" | "transfer") {
     try {
       return await httpClient.post<ApiResponse<{
@@ -149,6 +161,26 @@ export class HospitalPaymentService {
         axios.isAxiosError<{ message?: string }>(error)
           ? error.response?.data?.message ?? "Không thể ghi nhận thanh toán."
           : "Không thể ghi nhận thanh toán.",
+      );
+    }
+  }
+
+  private async createPrescriptionPayment(hospitalUuid: Guid, appointmentUuid: Guid, method: "cash" | "transfer") {
+    try {
+      return await httpClient.post<ApiResponse<{
+        transactionUuid: Guid;
+        code: string;
+        amount: number;
+        endpoint?: string;
+        method: string;
+      }>>(
+        `${this.endpoint(hospitalUuid)}/appointments/${encodeURIComponent(appointmentUuid)}/prescription-payment/${method}`,
+      );
+    } catch (error) {
+      throw new Error(
+        axios.isAxiosError<{ message?: string }>(error)
+          ? error.response?.data?.message ?? "Không thể ghi nhận thanh toán đơn thuốc."
+          : "Không thể ghi nhận thanh toán đơn thuốc.",
       );
     }
   }

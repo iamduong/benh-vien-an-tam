@@ -128,6 +128,296 @@ public sealed class WarehouseService(DBContext dbContext) : ControllerBase
         return Ok(new { message = "Đã khôi phục nhà cung cấp.", data = provider });
     }
 
+    public async Task<IActionResult> GetMovementReport(
+        WarehouseMovementReportQuery query, CancellationToken cancellationToken)
+    {
+        var hospitalUuid = GetHospitalUuid();
+        if (!await CanReadReport(hospitalUuid, cancellationToken)) return Forbid();
+        if (GetReportPeriod(query) is not { } period) return InvalidReportPeriod();
+
+        var movements = ReportMovements(hospitalUuid, query.MedicineUuid)
+            .Where(line => line.OccurredAt >= period.Start && line.OccurredAt < period.End);
+        if (query.Type is { } type) movements = movements.Where(line => line.Type == type);
+        if (query.Status is { } status) movements = movements.Where(line => line.Status == status);
+        if (query.ProviderUuid is { } provider) movements = movements.Where(line => line.ProviderUuid == provider);
+
+        var rows = await (
+            from line in movements
+            join medicine in dbContext.Medicines.AsNoTracking() on line.MedicineUuid equals medicine.Uuid
+            orderby line.OccurredAt descending, line.TicketUuid, line.DetailUuid
+            select new
+            {
+                line.TicketUuid,
+                line.DetailUuid,
+                line.Type,
+                line.Status,
+                line.OccurredAt,
+                line.MedicineUuid,
+                MedicineName = medicine.Name,
+                medicine.Unit,
+                line.Quantity,
+                line.Price,
+                Total = line.Quantity * line.Price,
+                line.ProviderUuid,
+                ProviderName = dbContext.Providers.Where(item => item.Uuid == line.ProviderUuid)
+                    .Select(item => item.Name).FirstOrDefault()
+            }).ToListAsync(cancellationToken);
+
+        return Ok(new { data = rows });
+    }
+
+    public async Task<IActionResult> GetStockReport(
+        WarehouseStockReportQuery query, CancellationToken cancellationToken)
+    {
+        var hospitalUuid = GetHospitalUuid();
+        if (!await CanReadReport(hospitalUuid, cancellationToken)) return Forbid();
+        if (GetReportPeriod(query) is not { } period) return InvalidReportPeriod();
+
+        var rows = await ReadStockReport(hospitalUuid, query.MedicineUuid, period, cancellationToken);
+        return Ok(new { data = rows });
+    }
+
+    public async Task<IActionResult> GetStockCard(
+        WarehouseStockReportQuery query, CancellationToken cancellationToken)
+    {
+        var hospitalUuid = GetHospitalUuid();
+        if (!await CanReadReport(hospitalUuid, cancellationToken)) return Forbid();
+        if (GetReportPeriod(query) is not { } period) return InvalidReportPeriod();
+        if (query.MedicineUuid is not { } medicineUuid || medicineUuid == Guid.Empty)
+            return BadRequest(new { message = "Vui lòng chọn thuốc để xem thẻ kho." });
+
+        var medicine = await dbContext.Medicines.AsNoTracking().Where(item => item.Uuid == medicineUuid)
+            .Select(item => new { item.Uuid, item.Name, item.Unit })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (medicine is null) return NotFound(new { message = "Không tìm thấy thuốc." });
+
+        var movements = ConfirmedMovements(hospitalUuid, medicineUuid, period.End);
+        await using var snapshot = await dbContext.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead, cancellationToken);
+        var openingQuantity = await movements.Where(line => line.OccurredAt < period.Start)
+            .SumAsync(line => line.Type == WarehouseReportTicketType.Import ? line.Quantity : -line.Quantity,
+                cancellationToken);
+        var lines = await movements.Where(line => line.OccurredAt >= period.Start)
+            .OrderBy(line => line.OccurredAt).ThenBy(line => line.TicketUuid).ThenBy(line => line.DetailUuid)
+            .Select(line => new { line.TicketUuid, line.DetailUuid, line.Type, line.OccurredAt, line.Quantity })
+            .ToListAsync(cancellationToken);
+        await snapshot.CommitAsync(cancellationToken);
+
+        var balance = openingQuantity;
+        var entries = lines.Select(line =>
+        {
+            var imported = line.Type == WarehouseReportTicketType.Import ? line.Quantity : 0L;
+            var exported = line.Type == WarehouseReportTicketType.Export ? line.Quantity : 0L;
+            balance += imported - exported;
+            return new
+            {
+                line.TicketUuid,
+                line.DetailUuid,
+                line.Type,
+                line.OccurredAt,
+                ImportedQuantity = imported,
+                ExportedQuantity = exported,
+                AdjustmentQuantity = 0L,
+                BalanceQuantity = balance
+            };
+        }).ToArray();
+
+        return Ok(new { data = new { medicine, openingQuantity, closingQuantity = balance, entries } });
+    }
+
+    public async Task<IActionResult> ExportStockReport(
+        WarehouseStockReportQuery query,
+        WarehouseReportExportFormat format,
+        CancellationToken cancellationToken)
+    {
+        var hospitalUuid = GetHospitalUuid();
+        if (!await CanReadReport(hospitalUuid, cancellationToken)) return Forbid();
+        if (GetReportPeriod(query) is not { } period) return InvalidReportPeriod();
+
+        var rows = await ReadStockReport(hospitalUuid, query.MedicineUuid, period, cancellationToken);
+        var fileName = $"bao-cao-ton-kho-{query.From:yyyy-MM-dd}-{query.To:yyyy-MM-dd}";
+        return format switch
+        {
+            WarehouseReportExportFormat.Xlsx => File(
+                WarehouseStockReportFiles.GenerateExcel(rows, query.From!.Value, query.To!.Value),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName + ".xlsx"),
+            WarehouseReportExportFormat.Pdf => File(
+                WarehouseStockReportFiles.GeneratePdf(rows, query.From!.Value, query.To!.Value),
+                "application/pdf", fileName + ".pdf"),
+            _ => BadRequest(new { message = "Định dạng xuất không hợp lệ." })
+        };
+    }
+
+    public async Task<IActionResult> GetReportOptions(CancellationToken cancellationToken)
+    {
+        var hospitalUuid = GetHospitalUuid();
+        if (!await CanReadReport(hospitalUuid, cancellationToken)) return Forbid();
+
+        var movements = ReportMovements(hospitalUuid, null);
+        var medicines = await dbContext.Medicines.AsNoTracking()
+            .Where(item => movements.Any(line => line.MedicineUuid == item.Uuid))
+            .OrderBy(item => item.Name).ThenBy(item => item.Uuid)
+            .Select(item => new { item.Uuid, item.Name, item.Unit }).ToListAsync(cancellationToken);
+        var providers = await dbContext.Providers.AsNoTracking()
+            .Where(item => movements.Any(line => line.ProviderUuid == item.Uuid))
+            .OrderBy(item => item.Name).ThenBy(item => item.Uuid)
+            .Select(item => new { item.Uuid, item.Name }).ToListAsync(cancellationToken);
+
+        return Ok(new { data = new { medicines, providers } });
+    }
+
+    public async Task<IActionResult> GetReportTicket(
+        WarehouseReportTicketType type, Guid ticketUuid, CancellationToken cancellationToken)
+    {
+        var hospitalUuid = GetHospitalUuid();
+        if (!await CanReadReport(hospitalUuid, cancellationToken)) return Forbid();
+
+        var lines = await (
+            from line in ReportMovements(hospitalUuid, null)
+            join medicine in dbContext.Medicines.AsNoTracking() on line.MedicineUuid equals medicine.Uuid
+            where line.Type == type && line.TicketUuid == ticketUuid
+            orderby medicine.Name, line.DetailUuid
+            select new
+            {
+                Line = line,
+                MedicineName = medicine.Name,
+                medicine.Unit,
+                ProviderName = dbContext.Providers.Where(item => item.Uuid == line.ProviderUuid)
+                    .Select(item => item.Name).FirstOrDefault()
+            }).ToListAsync(cancellationToken);
+        if (lines.Count == 0) return NotFound(new { message = "Không tìm thấy phiếu kho." });
+
+        var first = lines[0];
+        return Ok(new
+        {
+            data = new
+            {
+                Uuid = first.Line.TicketUuid,
+                first.Line.ProviderUuid,
+                first.ProviderName,
+                first.Line.Note,
+                first.Line.Status,
+                first.Line.CreatedAt,
+                first.Line.UpdatedAt,
+                Details = lines.Select(item => new
+                {
+                    item.Line.MedicineUuid,
+                    item.MedicineName,
+                    item.Unit,
+                    item.Line.Quantity,
+                    item.Line.Price
+                }).ToArray()
+            }
+        });
+    }
+
+    private Task<bool> CanReadReport(Guid? hospitalUuid, CancellationToken cancellationToken) =>
+        dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Read, cancellationToken, "bao-cao-kho");
+
+    private BadRequestObjectResult InvalidReportPeriod() =>
+        BadRequest(new { message = "Khoảng ngày báo cáo không hợp lệ." });
+
+    private static (DateTime Start, DateTime End)? GetReportPeriod(WarehouseStockReportQuery query)
+    {
+        if (query.From is not { } from || query.To is not { } to ||
+            from > to || from == DateOnly.MinValue || to == DateOnly.MaxValue) return null;
+
+        var vietnamOffset = TimeSpan.FromHours(7);
+        return (
+            new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), vietnamOffset).UtcDateTime,
+            new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), vietnamOffset).UtcDateTime);
+    }
+
+    private Task<List<WarehouseStockReportRow>> ReadStockReport(
+        Guid? hospitalUuid, Guid? medicineUuid, (DateTime Start, DateTime End) period,
+        CancellationToken cancellationToken)
+    {
+        var totals = ConfirmedMovements(hospitalUuid, medicineUuid, period.End)
+            .GroupBy(line => line.MedicineUuid)
+            .Select(group => new
+            {
+                MedicineUuid = group.Key,
+                Opening = group.Sum(line => line.OccurredAt < period.Start
+                    ? (line.Type == WarehouseReportTicketType.Import ? line.Quantity : -line.Quantity) : 0L),
+                Imported = group.Sum(line => line.OccurredAt >= period.Start &&
+                    line.Type == WarehouseReportTicketType.Import ? line.Quantity : 0L),
+                Exported = group.Sum(line => line.OccurredAt >= period.Start &&
+                    line.Type == WarehouseReportTicketType.Export ? line.Quantity : 0L)
+            });
+
+        return (
+            from total in totals
+            join medicine in dbContext.Medicines.AsNoTracking() on total.MedicineUuid equals medicine.Uuid
+            orderby medicine.Name, medicine.Uuid
+            select new WarehouseStockReportRow(medicine.Uuid, medicine.Name, medicine.Unit,
+                total.Opening, total.Imported, total.Exported, 0L, medicine.Price)).ToListAsync(cancellationToken);
+    }
+
+    private IQueryable<ReportMovement> ConfirmedMovements(Guid? hospitalUuid, Guid? medicineUuid, DateTime end) =>
+        ReportMovements(hospitalUuid, medicineUuid)
+            .Where(line => line.Status == WarehouseReportTicketStatus.Confirmed && line.OccurredAt < end);
+
+    private IQueryable<ReportMovement> ReportMovements(Guid? hospitalUuid, Guid? medicineUuid)
+    {
+        var imports =
+            from ticket in dbContext.ImportTickets.AsNoTracking()
+            join detail in dbContext.ImportTicketDetails.AsNoTracking() on ticket.Uuid equals detail.ImportTicketUuid
+            where ticket.HospitalUuid == hospitalUuid && ticket.DeletedAt == null &&
+                (!medicineUuid.HasValue || detail.MedicineUuid == medicineUuid)
+            select new ReportMovement
+            {
+                TicketUuid = ticket.Uuid,
+                DetailUuid = detail.Uuid,
+                MedicineUuid = detail.MedicineUuid,
+                ProviderUuid = ticket.ProviderUuid,
+                Type = WarehouseReportTicketType.Import,
+                Status = (WarehouseReportTicketStatus)ticket.Status,
+                OccurredAt = ticket.Status == ImportTicketStatus.Confirmed ? ticket.UpdatedAt : ticket.CreatedAt,
+                CreatedAt = ticket.CreatedAt,
+                UpdatedAt = ticket.UpdatedAt,
+                Note = ticket.Note,
+                Quantity = (long)detail.Quantity,
+                Price = detail.Price
+            };
+        var exports =
+            from ticket in dbContext.ExportTickets.AsNoTracking()
+            join detail in dbContext.ExportTicketDetails.AsNoTracking() on ticket.Uuid equals detail.ExportTicketUuid
+            where ticket.HospitalUuid == hospitalUuid && ticket.DeletedAt == null &&
+                (!medicineUuid.HasValue || detail.MedicineUuid == medicineUuid)
+            select new ReportMovement
+            {
+                TicketUuid = ticket.Uuid,
+                DetailUuid = detail.Uuid,
+                MedicineUuid = detail.MedicineUuid,
+                ProviderUuid = null,
+                Type = WarehouseReportTicketType.Export,
+                Status = (WarehouseReportTicketStatus)ticket.Status,
+                OccurredAt = ticket.Status == ExportTicketStatus.Confirmed ? ticket.UpdatedAt : ticket.CreatedAt,
+                CreatedAt = ticket.CreatedAt,
+                UpdatedAt = ticket.UpdatedAt,
+                Note = ticket.Note,
+                Quantity = (long)detail.Quantity,
+                Price = detail.Price
+            };
+        return imports.Concat(exports);
+    }
+
+    private sealed class ReportMovement
+    {
+        public Guid TicketUuid { get; init; }
+        public Guid DetailUuid { get; init; }
+        public Guid? MedicineUuid { get; init; }
+        public Guid? ProviderUuid { get; init; }
+        public WarehouseReportTicketType Type { get; init; }
+        public WarehouseReportTicketStatus Status { get; init; }
+        public DateTime OccurredAt { get; init; }
+        public DateTime CreatedAt { get; init; }
+        public DateTime UpdatedAt { get; init; }
+        public string Note { get; init; } = string.Empty;
+        public long Quantity { get; init; }
+        public int Price { get; init; }
+    }
+
     public async Task<IActionResult> GetInventory(CancellationToken cancellationToken)
     {
         if (!await CanReadStock(cancellationToken)) return Forbid();

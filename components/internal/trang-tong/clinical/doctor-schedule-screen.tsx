@@ -1,10 +1,20 @@
 "use client";
 
-import { CalendarDays, Eye, Search, Stethoscope } from "lucide-react";
+import {
+    CalendarCheck2,
+    CalendarDays,
+    CheckCircle2,
+    Clock3,
+    Eye,
+    Search,
+    Stethoscope,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import {
     INTERNAL_PAGE_SIZE,
+    MetricCard,
+    MetricGrid,
     PortalPageHeader,
     PortalPagination,
     PortalSection,
@@ -99,6 +109,9 @@ export function DoctorScheduleScreen() {
     }
 
     const items = state.status === "success" ? state.items : [];
+    const approvedCount = items.filter((item) => item.status === "Approved").length;
+    const inProgressCount = items.filter((item) => item.status === "InProgress").length;
+    const doneCount = items.filter((item) => item.status === "Done").length;
     const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
     const safePage = Math.min(page, totalPages);
     const paginatedItems = items.slice(
@@ -155,6 +168,37 @@ export function DoctorScheduleScreen() {
                 title="Lịch khám của tôi"
                 description="Hiển thị lịch đặt riêng và hàng chờ tại phòng, ca làm việc của bác sĩ hiện tại."
             />
+
+            <MetricGrid>
+                <MetricCard
+                    label="Tổng ca khám"
+                    value={String(items.length)}
+                    detail="Theo bộ lọc hiện tại"
+                    icon={<CalendarCheck2 className="size-5" />}
+                    tone="blue"
+                />
+                <MetricCard
+                    label="Đã xác nhận"
+                    value={String(approvedCount)}
+                    detail="Đang chờ người bệnh đến khám"
+                    icon={<Clock3 className="size-5" />}
+                    tone="amber"
+                />
+                <MetricCard
+                    label="Đang khám"
+                    value={String(inProgressCount)}
+                    detail="Ca đang được xử lý"
+                    icon={<Stethoscope className="size-5" />}
+                    tone="cyan"
+                />
+                <MetricCard
+                    label="Hoàn thành"
+                    value={String(doneCount)}
+                    detail="Ca đã kết thúc"
+                    icon={<CheckCircle2 className="size-5" />}
+                    tone="green"
+                />
+            </MetricGrid>
 
             <PortalSection
                 title={formatSelectedRange(appliedFilters.from, appliedFilters.to)}

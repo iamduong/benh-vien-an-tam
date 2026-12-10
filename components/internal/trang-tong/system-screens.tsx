@@ -1,5 +1,6 @@
 import { ApiImplementationRequired } from "@/components/internal/portal-ui";
 import { PermissionManagementScreen } from "@/components/internal/trang-tong/permission-screen";
+import { SystemOverviewScreen } from "@/components/internal/trang-tong/system-overview-screen";
 import { AccountsManagementScreen } from "@/components/internal/trang-tong/system-management/accounts-management-screen";
 import {
   DepartmentsManagementScreen,
@@ -12,7 +13,7 @@ import { PaymentAuditScreen } from "@/components/internal/trang-tong/payment-aud
 
 export function SystemScreens({ slug }: { slug: string }) {
   switch (slug) {
-    case "tong-quan": return <SystemDashboard />;
+    case "tong-quan": return <SystemOverviewScreen />;
     case "co-so-y-te": return <HospitalsManagementScreen />;
     case "chuyen-khoa": return <DepartmentsManagementScreen />;
     case "dich-vu": return <MedicalServicesManagementScreen />;
@@ -24,15 +25,6 @@ export function SystemScreens({ slug }: { slug: string }) {
     case "phan-quyen": return <PermissionManagementScreen />;
     default: return null;
   }
-}
-
-function SystemDashboard() {
-  return (
-    <ApiImplementationRequired
-      title="Tổng quan hệ thống"
-      description="Chưa có API tổng hợp dữ liệu vận hành toàn hệ thống."
-    />
-  );
 }
 
 function SystemReportsScreen() {

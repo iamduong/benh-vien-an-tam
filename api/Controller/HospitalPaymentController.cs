@@ -51,6 +51,20 @@ public sealed class HospitalPaymentController(HospitalPaymentService service) : 
         CancellationToken cancellationToken) =>
         Service.CreateTransferPayment(hospitalUuid, appointmentUuid, cancellationToken);
 
+    [HttpPost("appointments/{appointmentUuid:guid}/prescription-payment/cash")]
+    public Task<IActionResult> CreateCashPrescriptionPayment(
+        Guid hospitalUuid,
+        Guid appointmentUuid,
+        CancellationToken cancellationToken) =>
+        Service.CreateCashPrescriptionPayment(hospitalUuid, appointmentUuid, cancellationToken);
+
+    [HttpPost("appointments/{appointmentUuid:guid}/prescription-payment/transfer")]
+    public Task<IActionResult> CreateTransferPrescriptionPayment(
+        Guid hospitalUuid,
+        Guid appointmentUuid,
+        CancellationToken cancellationToken) =>
+        Service.CreateTransferPrescriptionPayment(hospitalUuid, appointmentUuid, cancellationToken);
+
     [AllowAnonymous]
     [HttpPost("/api/payment/sepay-notification")]
     public Task<IActionResult> ReceiveSepayNotification(

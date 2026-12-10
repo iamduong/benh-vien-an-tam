@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Banknote, CreditCard, LoaderCircle } from "lucide-react";
+import { ArrowLeft, Banknote, CreditCard, LoaderCircle, Printer } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -56,6 +56,11 @@ export function PaymentDetailScreen({ appointmentUuid }: { appointmentUuid: stri
         eyebrow="Thanh toán & cấp thuốc"
         title={`Lịch hẹn của ${detail.patientName}`}
         description="Kiểm tra thông tin người bệnh, dịch vụ được chỉ định và đơn thuốc."
+        actions={
+          <StatusPill tone={detail.status === "Done" ? "green" : detail.status === "Cancelled" ? "red" : "amber"}>
+            Trạng thái lịch: {appointmentStatusLabel(detail.status)}
+          </StatusPill>
+        }
       />
       <div className="grid gap-6 xl:grid-cols-[0.72fr_1.28fr]">
         <div className="space-y-6">
@@ -68,7 +73,7 @@ export function PaymentDetailScreen({ appointmentUuid }: { appointmentUuid: stri
             hospitalUuid={hospitalUuid}
             onPaid={() => window.location.reload()}
           />
-          <PaymentPrescriptionSection detail={detail} />
+          <PaymentPrescriptionSection detail={detail} hospitalUuid={hospitalUuid} onPaid={() => window.location.reload()} />
         </div>
       </div>
     </div>
@@ -141,7 +146,7 @@ function PaymentServiceSection({
   const [paymentError, setPaymentError] = useState("");
 
   async function pay() {
-    if (!hospitalUuid || detail.roundedPaymentAmount <= 0 || processing) return;
+    if (!hospitalUuid || processing) return;
     setProcessing(true);
     setPaymentError("");
     try {
@@ -170,9 +175,9 @@ function PaymentServiceSection({
       description="Tiền BHYT được tính theo mức hưởng của người bệnh và giới hạn tối đa của từng dịch vụ."
       action={
         <div className="flex flex-wrap gap-2">
-          <StatusPill tone={detail.status === "Done" ? "green" : detail.status === "Cancelled" ? "red" : "amber"}>
-            Trạng thái lịch: {appointmentStatusLabel(detail.status)}
-          </StatusPill>
+          <Button type="button" variant="outline" size="sm" onClick={() => printServiceReceipt(detail)}>
+            <Printer /> In PDF dịch vụ
+          </Button>
           <StatusPill tone={detail.paymentStatus === "Paid" ? "green" : "amber"}>
             Thanh toán dịch vụ: {paymentStatusLabel(detail.paymentStatus)}
           </StatusPill>
@@ -203,9 +208,8 @@ function PaymentServiceSection({
               method={method}
               onMethodChange={setMethod}
               onPay={() => void pay()}
-              label="Thanh toán dịch vụ"
-              disabled={detail.roundedPaymentAmount <= 0}
-              processing={processing}
+               processing={processing}
+              label={detail.roundedPaymentAmount <= 0 ? "Hoàn thành" : "Thanh toán dịch vụ"}
             />
           </>
         )}
@@ -214,30 +218,77 @@ function PaymentServiceSection({
   );
 }
 
-function PaymentPrescriptionSection({ detail }: { detail: PaymentAppointmentDetail }) {
+function PaymentPrescriptionSection({
+  detail,
+  hospitalUuid,
+  onPaid,
+}: {
+  detail: PaymentAppointmentDetail;
+  hospitalUuid: string;
+  onPaid: () => void;
+}) {
   const [method, setMethod] = useState<"cash" | "transfer">("cash");
+  const [processing, setProcessing] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
   const prescription = detail.prescription;
+
+  async function pay() {
+    if (!prescription || !hospitalUuid || prescription.status !== "Unpaid" || processing) return;
+    setProcessing(true);
+    setPaymentError("");
+    try {
+      if (method === "cash") {
+        if (!window.confirm(`Xác nhận thanh toán đơn thuốc ${formatMoney(prescription.grossTotal)}?`)) return;
+        await hospitalPaymentService.createCashPrescriptionPayment(hospitalUuid, detail.uuid);
+        onPaid();
+        return;
+      }
+      const response = await hospitalPaymentService.createTransferPrescriptionPayment(hospitalUuid, detail.uuid);
+      if (response.data.data.endpoint) {
+        const endpoint = new URL(response.data.data.endpoint);
+        endpoint.searchParams.set("returnUrl", window.location.href);
+        window.location.assign(endpoint.toString());
+      }
+    } catch (error) {
+      setPaymentError(error instanceof Error ? error.message : "Không thể ghi nhận thanh toán đơn thuốc.");
+    } finally {
+      setProcessing(false);
+    }
+  }
+
   return (
     <PortalSection
       title="2. Đơn thuốc"
       description="Hiển thị chi tiết đơn thuốc; phép tính BHYT thuốc sẽ được triển khai sau."
-      action={prescription ? <StatusPill tone={prescription.status === "Paid" ? "green" : prescription.status === "Cancelled" ? "red" : "amber"}>Thanh toán đơn thuốc: {prescriptionStatusLabel(prescription.status)}</StatusPill> : undefined}
+      action={prescription ? <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" onClick={() => printPrescriptionReceipt(detail)}><Printer /> In PDF đơn thuốc</Button><StatusPill tone={prescription.status === "Paid" ? "green" : prescription.status === "Cancelled" ? "red" : "amber"}>Thanh toán đơn thuốc: {prescriptionStatusLabel(prescription.status)}</StatusPill></div> : undefined}
     >
       {prescription ? <div className="space-y-4 p-5">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] text-left text-sm">
             <thead className="border-b text-xs uppercase text-muted-foreground"><tr><th className="pb-3">Thuốc</th><th className="pb-3">Số lượng</th><th className="pb-3">Liều dùng</th><th className="pb-3">Thành tiền</th></tr></thead>
-            <tbody className="divide-y">{prescription.medicines.map((item) => <tr key={item.uuid}><td className="py-3 font-medium">{item.name}<span className="ml-1 text-xs text-muted-foreground">({item.unit})</span></td><td className="py-3">{item.quantity}</td><td className="py-3">{item.quantityPerDose} lần × {item.dosesPerDay}/ngày × {item.duration} ngày</td><td className="py-3">{formatMoney(item.grossAmount)}</td></tr>)}</tbody>
+           <tbody className="divide-y">{prescription.medicines.map((item) => <tr key={item.uuid}><td className="py-3 font-medium">{item.name}<span className="ml-1 text-xs text-muted-foreground">({item.unit})</span><span className={cn("ml-2 text-xs font-medium", item.isExternal ? "text-amber-700" : "text-emerald-700")}>{item.isExternal ? "Ngoài kho bệnh viện" : "Trong kho bệnh viện"}</span></td><td className="py-3">{item.quantity}</td><td className="py-3">{item.quantityPerDose} lần × {item.dosesPerDay}/ngày × {item.duration} ngày</td><td className="py-3">{item.isExternal ? "—" : formatMoney(item.grossAmount)}</td></tr>)}</tbody>
           </table>
         </div>
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Tổng tạm tính đơn thuốc: <strong>{formatMoney(prescription.grossTotal)}</strong>. Chưa tính giảm BHYT thuốc.</div>
-        <PaymentFooter amount={prescription.grossTotal} method={method} onMethodChange={setMethod} label="Thanh toán đơn thuốc" disabled />
+         {prescription.grossTotal > 0 ? <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Tổng tiền thuốc trong kho: <strong>{formatMoney(prescription.grossTotal)}</strong>. Thuốc ngoài kho không tính vào số tiền thu.</div> : null}
+         {paymentError ? <p className="text-sm text-destructive">{paymentError}</p> : null}
+         {prescription.status === "Paid" ? <p className="border-t pt-4 text-sm font-medium text-emerald-700">Đơn thuốc đã thanh toán và số lượng thuốc trong kho đã được trừ.</p> : prescription.status === "Cancelled" ? <p className="border-t pt-4 text-sm text-destructive">Đơn thuốc đã bị hủy.</p> : <PaymentFooter amount={prescription.grossTotal} method={method} onMethodChange={setMethod} onPay={() => void pay()} label={prescription.grossTotal <= 0 ? "Hoàn thành" : "Thanh toán đơn thuốc"} processing={processing} />}
       </div> : <p className="p-5 text-sm text-muted-foreground">Lịch hẹn chưa có đơn thuốc.</p>}
     </PortalSection>
   );
 }
 
 function PaymentFooter({ amount, method, onMethodChange, onPay, label, disabled = false, processing = false }: { amount: number; method: "cash" | "transfer"; onMethodChange: (value: "cash" | "transfer") => void; onPay?: () => void; label: string; disabled?: boolean; processing?: boolean }) {
+  if (amount <= 0) {
+    return (
+      <div className="flex justify-end border-t pt-4">
+        <Button type="button" variant="default" disabled={disabled || processing} onClick={onPay}>
+          {processing ? <LoaderCircle className="animate-spin" /> : null}
+          {processing ? "Đang xử lý..." : label}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4 border-t pt-4 sm:flex-row sm:items-end sm:justify-between">
       <div><p className="text-xs text-muted-foreground">Số tiền cần thu</p><p className="text-xl font-bold text-[#173b57]">{formatMoney(amount)}</p></div>
@@ -288,4 +339,52 @@ function paymentStatusLabel(status: PaymentAppointmentDetail["paymentStatus"]) {
 
 function formatMoney(value: number) {
   return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
+}
+
+function printServiceReceipt(detail: PaymentAppointmentDetail) {
+  const rows = detail.services.map((item, index) => `
+    <tr><td>${index + 1}</td><td>${escapeHtml(item.name)}</td><td>${formatMoney(item.price)}</td><td>${formatMoney(item.insuranceAmount)}</td><td>${formatMoney(item.patientAmount)}</td></tr>
+  `).join("");
+  openPrintWindow("Phiếu dịch vụ khám", `
+    <h1>PHIẾU DỊCH VỤ KHÁM</h1>
+    ${patientPrintInfo(detail)}
+    <table><thead><tr><th>#</th><th>Dịch vụ</th><th>Giá</th><th>BHYT trả</th><th>Người bệnh trả</th></tr></thead><tbody>${rows}</tbody></table>
+    <h2>Tổng người bệnh trả: ${formatMoney(detail.servicePatientAmount)}</h2>
+  `);
+}
+
+function printPrescriptionReceipt(detail: PaymentAppointmentDetail) {
+  if (!detail.prescription) return;
+  const rows = detail.prescription.medicines.map((item, index) => `
+    <tr><td>${index + 1}</td><td>${escapeHtml(item.name)}</td><td>${item.isExternal ? "Ngoài kho bệnh viện" : "Trong kho bệnh viện"}</td><td>${item.quantity}</td><td>${item.isExternal ? "—" : formatMoney(item.grossAmount)}</td></tr>
+  `).join("");
+  openPrintWindow("Phiếu đơn thuốc", `
+    <h1>PHIẾU ĐƠN THUỐC</h1>
+    ${patientPrintInfo(detail)}
+    <table><thead><tr><th>#</th><th>Thuốc</th><th>Nguồn thuốc</th><th>Số lượng</th><th>Thành tiền</th></tr></thead><tbody>${rows}</tbody></table>
+    <h2>Tổng tiền thuốc trong kho: ${formatMoney(detail.prescription.grossTotal)}</h2>
+  `);
+}
+
+function patientPrintInfo(detail: PaymentAppointmentDetail) {
+  return `<div class="meta"><p><strong>Người bệnh:</strong> ${escapeHtml(detail.patientName)}</p><p><strong>Mã lịch hẹn:</strong> ${escapeHtml(detail.uuid)}</p><p><strong>Mã BHYT:</strong> ${escapeHtml(detail.medicalCode || "—")}</p></div>`;
+}
+
+function openPrintWindow(title: string, content: string) {
+  const printWindow = window.open("", "_blank", "noopener,noreferrer");
+  if (!printWindow) return;
+  printWindow.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+    @page{size:A4;margin:15mm}body{font-family:Arial,sans-serif;color:#173b57;font-size:12px}h1{font-size:20px;border-bottom:2px solid #0a83bd;padding-bottom:10px}h2{font-size:15px;text-align:right;margin-top:20px}.meta{line-height:1.7;margin:14px 0 20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#f1f5f9;font-size:11px}td:nth-child(n+3){text-align:right}
+  </style></head><body>${content}<script>window.addEventListener('load',()=>window.print())<\/script></body></html>`);
+  printWindow.document.close();
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#039;",
+  })[character] ?? character);
 }

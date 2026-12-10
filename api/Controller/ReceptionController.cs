@@ -12,6 +12,17 @@ namespace api.Controller;
 [Route("api/internal/reception")]
 public sealed class ReceptionController(ReceptionService service) : ControllerBase
 {
+    [HttpGet("overview")]
+    public async Task<IActionResult> GetOverview(
+        [FromQuery] string? date,
+        CancellationToken cancellationToken)
+    {
+        var hospitalUuid = User.GetHospitalUuid();
+        if (!hospitalUuid.HasValue) return Unauthorized(new { message = "Tài khoản chưa được gắn với chi nhánh." });
+        var (data, error) = await service.GetOverviewAsync(hospitalUuid.Value, date, cancellationToken);
+        return data is null ? BadRequest(new { message = error }) : Ok(new { message = "Đã tải tổng quan lễ tân.", data });
+    }
+
     [HttpGet("queue")]
     public async Task<IActionResult> GetQueue(CancellationToken cancellationToken)
     {

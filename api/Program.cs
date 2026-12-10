@@ -104,6 +104,8 @@ builder.Services.AddScoped<HospitalWorkingsService>();
 builder.Services.AddScoped<MedicalServiceService>();
 builder.Services.AddScoped<ReviewsService>();
 builder.Services.AddScoped<SidebarService>();
+builder.Services.AddScoped<SystemOverviewService>();
+builder.Services.AddScoped<BranchOperationsService>();
 builder.Services.AddScoped<WarehouseService>();
 builder.Services.AddScoped<ChatbotKnowledgeService>();
 builder.Services.AddScoped<ChatbotContextService>();

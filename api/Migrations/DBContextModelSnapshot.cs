@@ -125,6 +125,9 @@ namespace api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("PaidAmount")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("PatientBirthdate")
                         .HasColumnType("timestamp with time zone");
 
@@ -1010,10 +1013,6 @@ namespace api.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("WorkingHour")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.HasKey("Uuid");
 
                     b.ToTable("MedicalService");
@@ -1033,8 +1032,7 @@ namespace api.Migrations
                             Price = 250000,
                             Slug = "kham-noi-tong-quat",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:00 - 16:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1050,8 +1048,7 @@ namespace api.Migrations
                             Price = 350000,
                             Slug = "kham-tim-mach",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:30 - 16:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1067,8 +1064,7 @@ namespace api.Migrations
                             Price = 280000,
                             Slug = "kham-nhi-khoa",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Chủ Nhật, 07:00 - 17:00"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1084,8 +1080,7 @@ namespace api.Migrations
                             Price = 300000,
                             Slug = "kham-da-lieu",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 08:00 - 17:00"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1101,8 +1096,7 @@ namespace api.Migrations
                             Price = 350000,
                             Slug = "kham-san-phu-khoa",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Chủ Nhật, 07:00 - 17:00"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1118,8 +1112,7 @@ namespace api.Migrations
                             Price = 280000,
                             Slug = "kham-tai-mui-hong",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:30 - 16:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1135,8 +1128,7 @@ namespace api.Migrations
                             Price = 300000,
                             Slug = "kham-mat-tong-quat",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:30 - 16:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1152,8 +1144,7 @@ namespace api.Migrations
                             Price = 320000,
                             Slug = "kham-co-xuong-khop",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:30 - 16:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1169,8 +1160,7 @@ namespace api.Migrations
                             Price = 380000,
                             Slug = "kham-than-kinh",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Sáu, 07:30 - 16:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1186,8 +1176,7 @@ namespace api.Migrations
                             Price = 320000,
                             Slug = "kham-tieu-hoa",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:00 - 16:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1203,8 +1192,7 @@ namespace api.Migrations
                             Price = 320000,
                             Slug = "kham-ho-hap",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:30 - 16:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1220,8 +1208,7 @@ namespace api.Migrations
                             Price = 320000,
                             Slug = "kham-noi-tiet",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Sáu, 07:30 - 16:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1237,8 +1224,7 @@ namespace api.Migrations
                             Price = 350000,
                             Slug = "sieu-am-o-bung-tong-quat",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:30 - 17:00"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1254,8 +1240,7 @@ namespace api.Migrations
                             Price = 150000,
                             Slug = "xet-nghiem-cong-thuc-mau",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Chủ Nhật, 06:30 - 11:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1271,8 +1256,7 @@ namespace api.Migrations
                             Price = 280000,
                             Slug = "xet-nghiem-duong-huyet-hba1c",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Chủ Nhật, 06:30 - 11:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1288,8 +1272,7 @@ namespace api.Migrations
                             Price = 180000,
                             Slug = "dien-tam-do-12-chuyen-dao",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Chủ Nhật, 07:00 - 17:00"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1305,8 +1288,7 @@ namespace api.Migrations
                             Price = 220000,
                             Slug = "x-quang-nguc-thang",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Chủ Nhật, 07:00 - 17:00"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1322,8 +1304,7 @@ namespace api.Migrations
                             Price = 750000,
                             Slug = "noi-soi-da-day-khong-gay-me",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:00 - 11:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1339,8 +1320,7 @@ namespace api.Migrations
                             Price = 400000,
                             Slug = "vat-ly-tri-lieu-phuc-hoi-van-dong",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:30 - 17:00"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
                         new
                         {
@@ -1356,8 +1336,7 @@ namespace api.Migrations
                             Price = 1200000,
                             Slug = "kham-suc-khoe-tong-quat",
                             Status = 0,
-                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            WorkingHour = "Thứ Hai - Thứ Bảy, 07:00 - 11:30"
+                            UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
                 });
 
@@ -2365,15 +2344,6 @@ namespace api.Migrations
                         },
                         new
                         {
-                            Uuid = new Guid("52edd052-303c-462a-9a27-70bd3c37cbcf"),
-                            Description = "Vận hành chi nhánh",
-                            Icon = "inventory",
-                            Name = "Kho thuốc",
-                            Scope = 1,
-                            Slug = "kho-thuoc"
-                        },
-                        new
-                        {
                             Uuid = new Guid("8549e880-ff4a-469c-8cc7-53e5cc3ab4a8"),
                             Description = "Vận hành chi nhánh",
                             Icon = "review",
@@ -2443,15 +2413,6 @@ namespace api.Migrations
                             Name = "Đơn thuốc",
                             Scope = 1,
                             Slug = "don-thuoc-bac-si"
-                        },
-                        new
-                        {
-                            Uuid = new Guid("2e1486a8-fa76-47a5-a36a-02df91b7c813"),
-                            Description = "Khám chữa bệnh",
-                            Icon = "medicine",
-                            Name = "Thuốc khả dụng",
-                            Scope = 1,
-                            Slug = "thuoc-kha-dung"
                         },
                         new
                         {
@@ -3362,34 +3323,6 @@ namespace api.Migrations
                         },
                         new
                         {
-                            Uuid = new Guid("f98392a6-86fc-6843-e589-227e97250b0c"),
-                            Action = 0,
-                            PermissionUuid = new Guid("52edd052-303c-462a-9a27-70bd3c37cbcf"),
-                            RoleUuid = new Guid("0811c3b0-f5b6-4572-a136-45b791696ca7")
-                        },
-                        new
-                        {
-                            Uuid = new Guid("d21a289c-509d-3fcb-2997-9a22ce2147b9"),
-                            Action = 1,
-                            PermissionUuid = new Guid("52edd052-303c-462a-9a27-70bd3c37cbcf"),
-                            RoleUuid = new Guid("0811c3b0-f5b6-4572-a136-45b791696ca7")
-                        },
-                        new
-                        {
-                            Uuid = new Guid("a22211f0-f16e-230c-6bfb-aa5a3fb921f9"),
-                            Action = 2,
-                            PermissionUuid = new Guid("52edd052-303c-462a-9a27-70bd3c37cbcf"),
-                            RoleUuid = new Guid("0811c3b0-f5b6-4572-a136-45b791696ca7")
-                        },
-                        new
-                        {
-                            Uuid = new Guid("97dabfe3-6ea3-1cfa-1070-b6cd55629f36"),
-                            Action = 3,
-                            PermissionUuid = new Guid("52edd052-303c-462a-9a27-70bd3c37cbcf"),
-                            RoleUuid = new Guid("0811c3b0-f5b6-4572-a136-45b791696ca7")
-                        },
-                        new
-                        {
                             Uuid = new Guid("d1696194-bed7-665c-dae4-d3a9199b0b6c"),
                             Action = 0,
                             PermissionUuid = new Guid("8549e880-ff4a-469c-8cc7-53e5cc3ab4a8"),
@@ -3610,34 +3543,6 @@ namespace api.Migrations
                             Uuid = new Guid("e4c231f2-c1fb-99fc-4528-c995f361ef99"),
                             Action = 3,
                             PermissionUuid = new Guid("b10b0ded-d0f9-4682-baae-5df3c36933b5"),
-                            RoleUuid = new Guid("bfa1dca7-b976-4c68-a7f4-c3610b3c7a8f")
-                        },
-                        new
-                        {
-                            Uuid = new Guid("d9b3455a-a58e-4450-7af9-29a2ced7f908"),
-                            Action = 0,
-                            PermissionUuid = new Guid("2e1486a8-fa76-47a5-a36a-02df91b7c813"),
-                            RoleUuid = new Guid("bfa1dca7-b976-4c68-a7f4-c3610b3c7a8f")
-                        },
-                        new
-                        {
-                            Uuid = new Guid("014133d7-9be2-27c5-4a72-bd706c9e12c2"),
-                            Action = 1,
-                            PermissionUuid = new Guid("2e1486a8-fa76-47a5-a36a-02df91b7c813"),
-                            RoleUuid = new Guid("bfa1dca7-b976-4c68-a7f4-c3610b3c7a8f")
-                        },
-                        new
-                        {
-                            Uuid = new Guid("8a9cd76a-5050-b1ae-862c-99091f1a4bda"),
-                            Action = 2,
-                            PermissionUuid = new Guid("2e1486a8-fa76-47a5-a36a-02df91b7c813"),
-                            RoleUuid = new Guid("bfa1dca7-b976-4c68-a7f4-c3610b3c7a8f")
-                        },
-                        new
-                        {
-                            Uuid = new Guid("760a8c7c-a071-f278-109a-413480a628f9"),
-                            Action = 3,
-                            PermissionUuid = new Guid("2e1486a8-fa76-47a5-a36a-02df91b7c813"),
                             RoleUuid = new Guid("bfa1dca7-b976-4c68-a7f4-c3610b3c7a8f")
                         },
                         new

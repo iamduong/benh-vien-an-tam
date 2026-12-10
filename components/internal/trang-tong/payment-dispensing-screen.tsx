@@ -85,8 +85,10 @@ export function PaymentDispensingScreen() {
 
   const rooms = useMemo(() => Array.from(new Set(items.map((item) => item.roomName).filter(Boolean))), [items]);
   const visibleItems = items.slice((page - 1) * pageSize, page * pageSize);
-  const paidCount = items.filter((item) => item.isPaid).length;
-  const unpaidCount = items.length - paidCount;
+  const paidCount = items.filter((item) => item.servicePaymentStatus === "Paid").length;
+  const unpaidCount = items.filter((item) => item.servicePaymentStatus === "Unpaid" || item.servicePaymentStatus === "Deposited").length;
+  const prescriptionCount = items.filter((item) => item.hasPrescription).length;
+  const paidPrescriptionCount = items.filter((item) => item.prescriptionStatus === "Paid").length;
   const insuredCount = items.filter((item) => item.hasInsurance).length;
 
   if (loading) return <LoadingState label="Đang tải danh sách thanh toán và cấp thuốc" />;
@@ -101,8 +103,9 @@ export function PaymentDispensingScreen() {
       />
       <MetricGrid>
         <MetricCard label="Tổng lịch hẹn" value={String(items.length)} detail="Theo bộ lọc hiện tại" icon={<Stethoscope className="size-5" />} />
-        <MetricCard label="Đã thanh toán" value={String(paidCount)} detail="Lịch hẹn đã hoàn tất thu tiền" icon={<CircleCheck className="size-5" />} tone="green" />
-        <MetricCard label="Chưa thanh toán" value={String(unpaidCount)} detail="Đang chờ thu tiền" icon={<Clock3 className="size-5" />} tone="amber" />
+        <MetricCard label="Dịch vụ đã thanh toán" value={String(paidCount)} detail="Chi phí khám đã thu đủ" icon={<CircleCheck className="size-5" />} tone="green" />
+        <MetricCard label="Dịch vụ chưa thanh toán" value={String(unpaidCount)} detail="Chi phí khám còn chờ thu" icon={<Clock3 className="size-5" />} tone="amber" />
+        <MetricCard label="Đơn thuốc" value={String(prescriptionCount)} detail={`${paidPrescriptionCount} đã thanh toán · ${prescriptionCount - paidPrescriptionCount} chưa thanh toán`} icon={<Pill className="size-5" />} tone="cyan" />
         <MetricCard label="Có BHYT" value={String(insuredCount)} detail="Có thông tin quyền lợi BHYT" icon={<ShieldCheck className="size-5" />} tone="cyan" />
       </MetricGrid>
 
@@ -139,7 +142,7 @@ export function PaymentDispensingScreen() {
           <>
             <PortalTable
               caption="Danh sách lịch hẹn thanh toán"
-              columns={["Tên bệnh nhân", "Mã bảo hiểm", "Bác sĩ", "Phòng khám", "Giờ khám", "Trạng thái ca khám", "Trạng thái thanh toán", "Thao tác"]}
+              columns={["Tên bệnh nhân", "Mã bảo hiểm", "Bác sĩ", "Phòng khám", "Giờ khám", "Trạng thái ca khám", "Dịch vụ khám", "Đơn thuốc", "Thao tác"]}
               rows={visibleItems.map((item) => [
                 item.patientName,
                 item.hasInsurance ? item.medicalCode || "-" : "-",
@@ -147,9 +150,18 @@ export function PaymentDispensingScreen() {
                 item.roomName,
                 dateTime.format(new Date(item.appointmentDate)),
                 <StatusPill key="status" tone={item.status === "Done" ? "green" : item.status === "Cancelled" ? "red" : "amber"}>{statusLabels[item.status] ?? item.status}</StatusPill>,
-                <StatusPill key="payment" tone={item.paymentStatus === "Paid" ? "green" : "amber"}>
-                  {item.paymentStatus === "Paid" ? "Đã thanh toán" : item.paymentStatus === "Deposited" ? "Đã đặt cọc" : "Chưa thanh toán"}
-                </StatusPill>,
+                <div key="service-payment" className="space-y-1">
+                  <p className="text-xs text-muted-foreground">{item.serviceCount} dịch vụ</p>
+                  <StatusPill tone={servicePaymentTone(item.servicePaymentStatus)}>{servicePaymentLabel(item.servicePaymentStatus)}</StatusPill>
+                </div>,
+                <div key="prescription-payment" className="space-y-1">
+                  {item.hasPrescription ? (
+                    <>
+                      <p className="text-xs text-muted-foreground">{item.prescriptionMedicineCount} loại thuốc</p>
+                      <StatusPill tone={prescriptionPaymentTone(item.prescriptionStatus)}>{prescriptionPaymentLabel(item.prescriptionStatus)}</StatusPill>
+                    </>
+                  ) : <span className="text-xs text-muted-foreground">Chưa có đơn</span>}
+                </div>,
                 <Button key="detail" type="button" size="sm" variant="outline" onClick={() => router.push(`/noi-bo/trang-tong/thanh-toan-cap-thuoc/${item.uuid}`)}><Eye />Chi tiết</Button>,
               ])}
             />
@@ -174,10 +186,12 @@ export function PaymentDetail({ detail }: { detail: PaymentAppointmentDetail }) 
         <Info label="Trạng thái" value={statusLabels[detail.status] ?? detail.status} />
         <Info label="Mức BHYT" value={detail.hasInsurance ? `Mức ${detail.benefitLevel} · ${Math.round(detail.benefitRate * 100)}%` : "Không áp dụng"} />
         <Info label="Tiền dịch vụ cần thu" value={money.format(detail.servicePatientAmount)} />
+        <Info label="Trạng thái dịch vụ" value={servicePaymentLabel(detail.servicePaymentStatus)} />
+        <Info label="Đơn thuốc" value={detail.hasPrescription ? `${detail.prescriptionMedicineCount} loại thuốc · ${prescriptionPaymentLabel(detail.prescriptionStatus)}` : "Chưa có đơn"} />
       </div>
 
       <section className="rounded-lg border">
-        <div className="flex items-center gap-2 border-b px-4 py-3 font-semibold text-[#173b57]"><Stethoscope className="size-5" />Chi tiết dịch vụ khám bác sĩ kê</div>
+         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 font-semibold text-[#173b57]"><span className="flex items-center gap-2"><Stethoscope className="size-5" />Chi tiết dịch vụ khám bác sĩ kê</span><StatusPill tone={servicePaymentTone(detail.servicePaymentStatus)}>{servicePaymentLabel(detail.servicePaymentStatus)}</StatusPill></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-[#f6f9fb] text-xs uppercase text-muted-foreground"><tr><th className="p-3">Dịch vụ</th><th className="p-3">Giá</th><th className="p-3">Tối đa DV</th><th className="p-3">Mức áp dụng</th><th className="p-3">BHYT trả</th><th className="p-3">Người bệnh trả</th></tr></thead>
@@ -193,7 +207,7 @@ export function PaymentDetail({ detail }: { detail: PaymentAppointmentDetail }) 
         <div className="flex items-center gap-2 border-b px-4 py-3 font-semibold text-[#173b57]"><Pill className="size-5" />Chi tiết đơn thuốc</div>
         {detail.prescription ? (
           <>
-            <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3 text-sm"><StatusPill tone={detail.prescription.status === "Paid" ? "green" : "amber"}>{detail.prescription.status}</StatusPill><span>Tổng giá thuốc: <strong>{money.format(detail.prescription.grossTotal)}</strong></span><span className="text-amber-700">Tính BHYT thuốc sẽ thực hiện ở bước tiếp theo.</span></div>
+             <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3 text-sm"><StatusPill tone={prescriptionPaymentTone(detail.prescription.status)}>{prescriptionPaymentLabel(detail.prescription.status)}</StatusPill><span>{detail.prescription.medicines.length} loại thuốc · Tổng giá thuốc: <strong>{money.format(detail.prescription.grossTotal)}</strong></span><span className="text-amber-700">Tính BHYT thuốc sẽ thực hiện ở bước tiếp theo.</span></div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[820px] text-left text-sm">
                 <thead className="bg-[#f6f9fb] text-xs uppercase text-muted-foreground"><tr><th className="p-3">Thuốc</th><th className="p-3">SL</th><th className="p-3">Liều dùng</th><th className="p-3">Đơn giá</th><th className="p-3">Thành tiền</th><th className="p-3">Tối đa thuốc</th><th className="p-3">Ghi chú</th></tr></thead>
@@ -205,6 +219,33 @@ export function PaymentDetail({ detail }: { detail: PaymentAppointmentDetail }) 
       </section>
     </div>
   );
+}
+
+function servicePaymentLabel(status: string) {
+  if (status === "Paid") return "Đã thanh toán";
+  if (status === "Deposited") return "Đã đặt cọc";
+  if (status === "None") return "Không có dịch vụ";
+  return "Chưa thanh toán";
+}
+
+function servicePaymentTone(status: string): "green" | "amber" | "neutral" {
+  if (status === "Paid") return "green";
+  if (status === "None") return "neutral";
+  return "amber";
+}
+
+function prescriptionPaymentLabel(status: string) {
+  if (status === "Paid") return "Đã thanh toán";
+  if (status === "Cancelled") return "Đã hủy";
+  if (status === "None") return "Chưa có đơn";
+  return "Chưa thanh toán";
+}
+
+function prescriptionPaymentTone(status: string): "green" | "amber" | "red" | "neutral" {
+  if (status === "Paid") return "green";
+  if (status === "Cancelled") return "red";
+  if (status === "None") return "neutral";
+  return "amber";
 }
 
 function Info({ label, value }: { label: string; value: string }) {
