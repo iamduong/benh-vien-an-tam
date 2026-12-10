@@ -9,7 +9,11 @@ import { SiteHeader } from "@/components/layout/site-header";
 export function SiteChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
-  if (pathname.startsWith("/noi-bo") || pathname.startsWith("/gateway")) {
+  if (
+    pathname.startsWith("/noi-bo") ||
+    pathname.startsWith("/gateway") ||
+    pathname.startsWith("/thanh-toan")
+  ) {
     return children;
   }
 

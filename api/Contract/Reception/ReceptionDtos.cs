@@ -28,9 +28,16 @@ public sealed class ReceptionRoomOptionResponse
     public int SlotLoadCount { get; init; }
     public bool IsDoctorScheduled { get; init; }
     public List<string> ScheduledDoctorNames { get; init; } = [];
+    public List<ReceptionScheduledDoctorResponse> ScheduledDoctors { get; init; } = [];
     public bool IsRecommended { get; init; }
     public bool CanSelect { get; init; }
     public string? UnavailableReason { get; init; }
+}
+
+public sealed class ReceptionScheduledDoctorResponse
+{
+    public Guid Uuid { get; init; }
+    public string Name { get; init; } = string.Empty;
 }
 
 public sealed class ReceptionRoutingResponse

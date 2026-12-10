@@ -1,5 +1,6 @@
 using api.Contract.Reception;
 using api.Lib;
+using api.Model.Enum;
 using api.Service;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,11 +25,12 @@ public sealed class ReceptionController(ReceptionService service) : ControllerBa
     public async Task<IActionResult> Search(
         [FromQuery] string? query,
         [FromQuery] string? date,
+        [FromQuery] AppointmentStatus? status,
         CancellationToken cancellationToken)
     {
         var hospitalUuid = User.GetHospitalUuid();
         if (!hospitalUuid.HasValue) return Unauthorized(new { message = "Tài khoản chưa được gắn với chi nhánh." });
-        var (data, error) = await service.SearchAsync(hospitalUuid.Value, query, date, cancellationToken);
+        var (data, error) = await service.SearchAsync(hospitalUuid.Value, query, date, status, cancellationToken);
         return data is null ? BadRequest(new { message = error }) : Ok(new { message = "Tra cứu thành công.", data });
     }
 

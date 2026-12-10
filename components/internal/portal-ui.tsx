@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Search } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -249,10 +249,12 @@ export function StatusPill({
   children,
   tone = "neutral",
   className,
+  style,
 }: {
   children: ReactNode;
   tone?: "green" | "amber" | "red" | "blue" | "neutral" | "purple";
   className?: string;
+  style?: CSSProperties;
 }) {
   const tones = {
     green: "border-emerald-200 bg-emerald-50 text-emerald-700",
@@ -263,7 +265,7 @@ export function StatusPill({
     neutral: "border-slate-200 bg-slate-50 text-slate-600",
   };
 
-  return <span className={cn("inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold", tones[tone], className)}>{children}</span>;
+  return <span className={cn("inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold", tones[tone], className)} style={style}>{children}</span>;
 }
 
 export function ProgressList({

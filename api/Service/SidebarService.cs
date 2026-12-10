@@ -23,7 +23,7 @@ public sealed class SidebarService(DBContext dbContext, Jwt jwt) : ControllerBas
     private static readonly string[] OrderedSlugs =
     [
         "tong-quan-he-thong", "co-so-y-te", "chuyen-khoa", "dich-vu", "thuoc",
-        "tai-khoan", "bao-cao-he-thong", "nhat-ky-he-thong", "khung-gio-lam-viec", "phan-quyen",
+        "tai-khoan", "bao-cao-he-thong", "nhat-ky-thanh-toan", "khung-gio-lam-viec", "phan-quyen",
         "tong-quan-chi-nhanh", "thong-tin-chi-nhanh", "chuyen-khoa-dich-vu",
         "phong-kham-chi-nhanh", "nhan-su", "lich-hen-chi-nhanh",
         "danh-gia-chi-nhanh", "bao-cao-chi-nhanh",

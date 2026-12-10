@@ -51,6 +51,7 @@ builder.Services.Configure<CloudSetting>(builder.Configuration.GetSection("Cloud
 builder.Services.Configure<SmtpSetting>(builder.Configuration.GetSection("SMTP"));
 builder.Services.Configure<RedisSetting>(builder.Configuration.GetSection("Redis"));
 builder.Services.Configure<ChatbotSetting>(builder.Configuration.GetSection("Chatbot"));
+builder.Services.Configure<InsuranceBenefitSettings>(builder.Configuration.GetSection("InsuranceBenefits"));
 
 var redisSetting = builder.Configuration.GetSection("Redis").Get<RedisSetting>()
     ?? new RedisSetting();
@@ -106,6 +107,8 @@ builder.Services.AddScoped<SidebarService>();
 builder.Services.AddScoped<WarehouseService>();
 builder.Services.AddScoped<ChatbotKnowledgeService>();
 builder.Services.AddScoped<ChatbotContextService>();
+builder.Services.AddScoped<HospitalPaymentService>();
+builder.Services.AddScoped<PaymentService>();
 
 // PostgreSQL
 builder.Services.AddDbContext<DBContext>(options =>

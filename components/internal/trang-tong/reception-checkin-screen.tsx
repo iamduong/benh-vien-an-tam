@@ -38,11 +38,13 @@ type InsuranceState =
 export function ReceptionCheckinScreen() {
   const { success, error: showError } = useToast();
   const [date, setDate] = useState(getVietnamToday);
+  const [submittedDate, setSubmittedDate] = useState(getVietnamToday);
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
+  const [status, setStatus] = useState("Approved");
+  const [submittedStatus, setSubmittedStatus] = useState("Approved");
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ListState>({ status: "loading" });
-  const [queue, setQueue] = useState<ReceptionAppointment[]>([]);
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
   const [routing, setRouting] = useState<ReceptionRouting | null>(null);
   const [selectedRoomUuid, setSelectedRoomUuid] = useState("");
@@ -55,7 +57,7 @@ export function ReceptionCheckinScreen() {
     const controller = new AbortController();
     let active = true;
     queueMicrotask(() => setState({ status: "loading" }));
-    receptionService.search(submittedQuery, date, controller.signal)
+    receptionService.search(submittedQuery, submittedDate, submittedStatus, controller.signal)
       .then((items) => {
         if (!active) return;
         setState({ status: "success", items });
@@ -68,20 +70,7 @@ export function ReceptionCheckinScreen() {
         }
       });
     return () => { active = false; controller.abort(); };
-  }, [attempt, date, showError, submittedQuery]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    receptionService.getQueue(controller.signal)
-      .then(setQueue)
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          setQueue([]);
-          showError("Không thể tải hàng chờ check-in", getError(error, "Vui lòng thử lại."));
-        }
-      });
-    return () => controller.abort();
-  }, [attempt, showError]);
+  }, [attempt, showError, submittedDate, submittedQuery, submittedStatus]);
 
   const items = useMemo(() => state.status === "success" ? state.items : [], [state]);
 
@@ -91,7 +80,9 @@ export function ReceptionCheckinScreen() {
     setSelectedUuid(null);
     setRouting(null);
     setInsuranceState({ status: "idle" });
+    setSubmittedDate(date);
     setSubmittedQuery(query.trim());
+    setSubmittedStatus(status);
   }
 
   async function selectAppointment(item: ReceptionAppointment) {
@@ -115,7 +106,7 @@ export function ReceptionCheckinScreen() {
       }
       const next = routingResult.value;
       setRouting(next);
-      setSelectedRoomUuid("");
+       setSelectedRoomUuid(next.appointment.roomUuid ?? "");
       if (insuranceResult.status === "fulfilled") {
         setInsuranceState(
           insuranceResult.value
@@ -148,7 +139,7 @@ export function ReceptionCheckinScreen() {
     try {
       await receptionService.checkIn(routing.appointment.uuid, selectedRoomUuid);
       const successMessage = "Người bệnh đã được đưa vào hàng chờ của phòng.";
-      setMessage(`Check-in thành công. ${successMessage}`);
+      setMessage("");
       success("Check-in thành công", successMessage);
       setRouting(null);
       setSelectedUuid(null);
@@ -185,32 +176,33 @@ export function ReceptionCheckinScreen() {
                   <Input id="reception-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tên bệnh nhân, mã BHYT hoặc số điện thoại..." className="pl-9" />
                 </div>
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="reception-status">Trạng thái lịch hẹn</Label>
+                <select
+                  id="reception-status"
+                  value={status}
+                  onChange={(event) => setStatus(event.target.value)}
+                  className="h-10 w-full rounded-md border bg-white px-3 text-sm"
+                >
+                  <option value="">Tất cả trạng thái</option>
+                  <option value="Pending">Chờ xác nhận</option>
+                  <option value="Approved">Đã xác nhận</option>
+                  <option value="CheckedIn">Đã check-in</option>
+                  <option value="InProgress">Đang khám bệnh</option>
+                  <option value="Done">Hoàn thành</option>
+                  <option value="Cancelled">Đã hủy</option>
+                  <option value="Unconfirmed">Không xác nhận</option>
+                </select>
+              </div>
               <Button type="submit" className="w-full"><Search />Tra cứu</Button>
             </form>
           </PortalSection>
 
-          <PortalSection title="Kết quả tra cứu" description={`${items.length} lịch trong ngày đã chọn`}>
-            {state.status === "loading" ? <div className="p-5"><LoadingState label="Đang tra cứu lịch hẹn" /></div>
-              : state.status === "error" ? <div className="p-5"><ErrorState message={state.message} onRetry={() => setAttempt((value) => value + 1)} /></div>
-              : items.length ? (
-                <div className="divide-y">
-                  {items.map((item) => (
-                    <button key={item.uuid} type="button" onClick={() => void selectAppointment(item)} className={cn("w-full p-4 text-left transition-colors hover:bg-slate-50", selectedUuid === item.uuid && "bg-cyan-50")}>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0"><p className="font-semibold text-[#173b57]">{item.patientName}</p><p className="mt-1 text-xs text-muted-foreground">{formatDateTime(item.appointmentDate)}</p></div>
-                        <AppointmentStatus status={item.status} />
-                      </div>
-                      <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{item.note || "Không có ghi chú"}</p>
-                    </button>
-                  ))}
-                </div>
-              ) : <EmptyState message="Không tìm thấy lịch phù hợp trong ngày đã chọn." />}
-          </PortalSection>
         </div>
 
         <PortalSection
-          title="Xác nhận và chọn phòng"
-          description={routing?.recommendation ?? "Chọn một lịch ở danh sách bên trái để xem tải phòng theo ca."}
+          title="Chọn phòng khám"
+          description={routing?.recommendation ?? "Chọn một lịch trong hàng chờ để xem tải phòng theo ngày và khung giờ."}
           action={routing ? <AppointmentStatus status={routing.appointment.status} /> : undefined}
         >
           {routingLoading ? <div className="p-5"><LoadingState label="Đang tính phương án phân phòng" /></div>
@@ -227,13 +219,13 @@ export function ReceptionCheckinScreen() {
                 <InsuranceDetails state={insuranceState} />
 
                 <div className="p-5">
-                  <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="font-semibold text-[#173b57]">Tình trạng phòng trong ca</h3><p className="mt-1 text-xs text-muted-foreground">Đang chờ: đã check-in; tải ca: lịch đã xác nhận và đang xử lý.</p></div><BedDouble className="size-5 text-primary" /></div>
+                  <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="font-semibold text-[#173b57]">Tình trạng phòng theo ngày và khung giờ</h3><p className="mt-1 text-xs text-muted-foreground">Ngày {formatDate(routing.appointment.appointmentDate)} · Khung giờ {formatTime(routing.appointment.appointmentDate)}. Đang chờ là số người đã check-in.</p></div><BedDouble className="size-5 text-primary" /></div>
                   <div className="grid gap-3 md:grid-cols-2">
                     {routing.rooms.map((room) => (
                       <label key={room.uuid} className={cn("relative border p-4 transition-colors", room.canSelect ? "cursor-pointer hover:border-primary/50" : "cursor-not-allowed bg-slate-50 opacity-65", selectedRoomUuid === room.uuid && room.canSelect && "border-primary bg-cyan-50/60 ring-1 ring-primary")}>
-                        <input type="radio" name="room" value={room.uuid} checked={selectedRoomUuid === room.uuid} disabled={!room.canSelect || routing.appointment.status !== "Approved"} onChange={() => setSelectedRoomUuid(room.uuid)} className="sr-only" />
+                         <input type="radio" name="room" value={room.uuid} checked={selectedRoomUuid === room.uuid} disabled={!room.canSelect || !["Approved", "CheckedIn"].includes(routing.appointment.status)} onChange={() => setSelectedRoomUuid(room.uuid)} className="sr-only" />
                         <div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-[#173b57]">{room.name}</p>{room.scheduledDoctorNames.length ? <p className="mt-1 text-xs text-primary"><Stethoscope className="mr-1 inline size-3" />{room.scheduledDoctorNames.join(", ")}</p> : <p className="mt-1 text-xs text-muted-foreground">Chưa xếp bác sĩ trong ca</p>}</div>{room.isRecommended ? <StatusPill tone="green">Đề xuất</StatusPill> : null}</div>
-                        <div className="mt-4 grid grid-cols-2 gap-3 border-t pt-3 text-sm"><span className="flex items-center gap-1.5"><UsersRound className="size-4 text-amber-600" />{room.waitingCount} đang chờ</span><span className="flex items-center gap-1.5"><Clock3 className="size-4 text-blue-600" />{room.slotLoadCount} trong ca</span></div>
+                         <div className="mt-4 grid grid-cols-2 gap-3 border-t pt-3 text-sm"><span className="flex items-center gap-1.5"><UsersRound className="size-4 text-amber-600" />{room.waitingCount} đang chờ trong ngày</span><span className="flex items-center gap-1.5"><Clock3 className="size-4 text-blue-600" />{room.slotLoadCount} trong khung giờ</span></div>
                         {room.unavailableReason ? <p className="mt-3 text-xs font-medium text-red-700">{room.unavailableReason}</p> : null}
                       </label>
                     ))}
@@ -242,7 +234,7 @@ export function ReceptionCheckinScreen() {
 
                 <div className="flex flex-col gap-3 border-t bg-slate-50 p-5 sm:flex-row sm:items-center sm:justify-between">
                   <p role="status" className={cn("text-sm font-medium", message.includes("thành công") ? "text-emerald-700" : "text-red-700")}>{message}</p>
-                  <Button type="button" disabled={saving || !selectedRoomUuid || routing.appointment.status !== "Approved"} onClick={() => void checkIn()}><UserCheck />{saving ? "Đang check-in..." : "Xác nhận check-in"}</Button>
+                   <Button type="button" disabled={saving || !selectedRoomUuid || !["Approved", "CheckedIn"].includes(routing.appointment.status)} onClick={() => void checkIn()}><UserCheck />{saving ? "Đang lưu..." : routing.appointment.status === "CheckedIn" ? "Cập nhật phòng" : "Xác nhận check-in"}</Button>
                 </div>
               </div>
             ) : <EmptyState message="Chưa chọn lịch hẹn để phân phòng." />}
@@ -251,8 +243,10 @@ export function ReceptionCheckinScreen() {
 
       {message && !routing ? <p role="status" className={cn("border px-4 py-3 text-sm font-medium", message.includes("thành công") ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-red-200 bg-red-50 text-red-700")}>{message}</p> : null}
 
-      <PortalSection title="Hàng chờ check-in" description={`${queue.length} lịch đã xác nhận đang chờ quầy tiếp nhận`}>
-        {queue.length ? <div className="overflow-x-auto"><table className="w-full min-w-[42rem] text-left text-sm"><thead><tr className="border-b bg-slate-50 text-xs uppercase text-muted-foreground">{["Tên bệnh nhân", "Ngày hẹn", "Ghi chú", "Trạng thái"].map((label) => <th key={label} className="px-5 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{queue.map((item) => <tr key={item.uuid} className="cursor-pointer transition-colors hover:bg-slate-50" onClick={() => void selectAppointment(item)}><td className="px-5 py-4 font-medium text-[#173b57]">{item.patientName}</td><td className="px-5 py-4">{formatDateTime(item.appointmentDate)}</td><td className="max-w-80 whitespace-normal px-5 py-4 text-muted-foreground">{item.note || "Không có ghi chú"}</td><td className="px-5 py-4"><AppointmentStatus status={item.status} /></td></tr>)}</tbody></table></div> : <EmptyState message="Không có lịch đã xác nhận nào đang chờ check-in." />}
+      <PortalSection title="Hàng chờ check-in" description={`${items.length} lịch theo bộ lọc ngày, bệnh nhân và trạng thái`}>
+        {state.status === "loading" ? <div className="p-5"><LoadingState label="Đang tải hàng chờ check-in" /></div>
+          : state.status === "error" ? <div className="p-5"><ErrorState message={state.message} onRetry={() => setAttempt((value) => value + 1)} /></div>
+          : items.length ? <div className="overflow-x-auto"><table className="w-full min-w-[42rem] text-left text-sm"><thead><tr className="border-b bg-slate-50 text-xs uppercase text-muted-foreground">{["Tên bệnh nhân", "Ngày hẹn", "Ghi chú", "Trạng thái"].map((label) => <th key={label} className="px-5 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{items.map((item) => <tr key={item.uuid} className={cn("cursor-pointer transition-colors hover:bg-slate-50", selectedUuid === item.uuid && "bg-cyan-50")} onClick={() => void selectAppointment(item)}><td className="px-5 py-4 font-medium text-[#173b57]">{item.patientName}</td><td className="px-5 py-4">{formatDateTime(item.appointmentDate)}</td><td className="max-w-80 whitespace-normal px-5 py-4 text-muted-foreground">{item.note || "Không có ghi chú"}</td><td className="px-5 py-4"><AppointmentStatus status={item.status} /></td></tr>)}</tbody></table></div> : <EmptyState message="Không có lịch phù hợp với bộ lọc." />}
       </PortalSection>
     </div>
   );
@@ -313,4 +307,6 @@ function appointmentTarget(item: ReceptionAppointment) {
 }
 
 function formatDateTime(value: Date) { return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(value); }
+function formatDate(value: Date) { return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(value); }
+function formatTime(value: Date) { return new Intl.DateTimeFormat("vi-VN", { timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(value); }
 function getError(error: unknown, fallback: string) { return isAxiosError(error) && typeof error.response?.data?.message === "string" ? error.response.data.message : error instanceof Error ? error.message : fallback; }

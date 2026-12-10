@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Building2,
-  Clock3,
   LoaderCircle,
   LockKeyhole,
   ReceiptText,
@@ -12,7 +11,8 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -30,8 +30,6 @@ const requiredQueryKeys: Array<keyof PaymentEndpointQuery> = [
   "orderId",
   "amount",
   "orderInfo",
-  "type",
-  "expiresAt",
   "signature",
 ];
 
@@ -95,7 +93,7 @@ export function PaymentGateway({ query }: { query: PaymentEndpointQuery }) {
             <ErrorState message={state.message} />
           ) : null}
           {state.status === "ready" ? (
-            <PaymentContent payment={state.payment} />
+            <PaymentContent payment={state.payment} returnUrl={query.returnUrl} />
           ) : null}
         </div>
       </div>
@@ -140,27 +138,44 @@ function ErrorState({ message }: { message: string }) {
   );
 }
 
-function PaymentContent({ payment }: { payment: ResultEndpoint }) {
-  const expiresAt = useMemo(
-    () => new Date(payment.expiresAt).getTime(),
-    [payment.expiresAt],
-  );
-  const [remainingSeconds, setRemainingSeconds] = useState(() =>
-    secondsUntil(expiresAt),
-  );
+function PaymentContent({
+  payment,
+  returnUrl,
+}: {
+  payment: ResultEndpoint;
+  returnUrl?: string;
+}) {
+  const router = useRouter();
+  const [paymentStatus, setPaymentStatus] = useState<"Pending" | "Paid" | "Failed">("Pending");
 
   useEffect(() => {
-    const updateCountdown = () => setRemainingSeconds(secondsUntil(expiresAt));
-    updateCountdown();
-    const timer = window.setInterval(updateCountdown, 1000);
-    return () => window.clearInterval(timer);
-  }, [expiresAt]);
+    const controller = new AbortController();
+    let redirected = false;
 
-  if (!Number.isFinite(expiresAt) || remainingSeconds <= 0) {
-    return (
-      <ErrorState message="Phiên giao dịch đã hết hạn, vui lòng tạo giao dịch mới." />
-    );
-  }
+    const checkStatus = async () => {
+      try {
+        const status = await paymentService.getStatus(payment.orderUuid, controller.signal);
+        if (status.status === "Paid" && !redirected) {
+          redirected = true;
+          const destination = getSafeReturnUrl(returnUrl ?? document.referrer);
+          router.push(
+            `/thanh-toan/success?returnUrl=${encodeURIComponent(destination)}`,
+          );
+          return;
+        }
+        setPaymentStatus(status.status);
+      } catch {
+        // Keep the QR screen available if a status check temporarily fails.
+      }
+    };
+
+    void checkStatus();
+    const timer = window.setInterval(() => void checkStatus(), 3000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [payment.orderUuid, returnUrl, router]);
 
   return (
     <section aria-labelledby="payment-title">
@@ -179,8 +194,6 @@ function PaymentContent({ payment }: { payment: ResultEndpoint }) {
               </h2>
             </div>
           </div>
-
-          <Countdown seconds={remainingSeconds} />
 
           <dl className="mt-6 space-y-5 text-sm">
             <InfoRow
@@ -234,33 +247,31 @@ function PaymentContent({ payment }: { payment: ResultEndpoint }) {
             VietinBank · 109881092754 · NGUYEN NAM DUONG
           </div>
 
-          <div className="mt-5 flex items-center gap-2 text-xs font-medium text-emerald-700">
+           <div className="mt-5 flex items-center gap-2 text-xs font-medium text-emerald-700">
             <ShieldCheck aria-hidden="true" className="size-4" />
-            Kiểm tra đúng số tiền và nội dung trước khi xác nhận
-          </div>
+             Kiểm tra đúng số tiền và nội dung trước khi xác nhận
+           </div>
+           <p className="mt-4 text-xs text-muted-foreground" aria-live="polite">
+             {paymentStatus === "Paid"
+               ? "Thanh toán thành công. Đang chuyển về trang trước..."
+               : "Hệ thống tự động kiểm tra trạng thái thanh toán mỗi 3 giây."}
+           </p>
         </div>
       </div>
     </section>
   );
 }
 
-function Countdown({ seconds }: { seconds: number }) {
-  const minutes = Math.floor(seconds / 60);
-  const remaining = seconds % 60;
-
-  return (
-    <div
-      role="timer"
-      aria-live="polite"
-      className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
-    >
-      <Clock3 aria-hidden="true" className="size-4" />
-      <span>Giao dịch hết hạn sau</span>
-      <strong className="min-w-12 font-mono tabular-nums">
-        {String(minutes).padStart(2, "0")}:{String(remaining).padStart(2, "0")}
-      </strong>
-    </div>
-  );
+function getSafeReturnUrl(returnUrl?: string) {
+  if (!returnUrl) return "/";
+  try {
+    const destination = new URL(returnUrl, window.location.origin);
+    return destination.origin === window.location.origin
+      ? `${destination.pathname}${destination.search}${destination.hash}`
+      : "/";
+  } catch {
+    return "/";
+  }
 }
 
 function InfoRow({
@@ -282,11 +293,6 @@ function InfoRow({
       </dd>
     </div>
   );
-}
-
-function secondsUntil(timestamp: number) {
-  if (!Number.isFinite(timestamp)) return 0;
-  return Math.max(0, Math.ceil((timestamp - Date.now()) / 1000));
 }
 
 function formatCurrency(amount: number) {

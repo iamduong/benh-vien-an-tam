@@ -8,6 +8,7 @@ import {
   MedicinesManagementScreen,
 } from "@/components/internal/trang-tong/system-management/catalog-management-screens";
 import { TimeWorkingCatalogScreen } from "@/components/internal/trang-tong/working-hours-screens";
+import { PaymentAuditScreen } from "@/components/internal/trang-tong/payment-audit-screen";
 
 export function SystemScreens({ slug }: { slug: string }) {
   switch (slug) {
@@ -18,7 +19,7 @@ export function SystemScreens({ slug }: { slug: string }) {
     case "thuoc": return <MedicinesManagementScreen />;
     case "tai-khoan": return <AccountsManagementScreen />;
     case "bao-cao": return <SystemReportsScreen />;
-    case "nhat-ky-he-thong": return <SystemAuditScreen />;
+    case "nhat-ky-thanh-toan": return <PaymentAuditScreen />;
     case "khung-gio-lam-viec": return <TimeWorkingCatalogScreen />;
     case "phan-quyen": return <PermissionManagementScreen />;
     default: return null;
@@ -43,11 +44,3 @@ function SystemReportsScreen() {
   );
 }
 
-function SystemAuditScreen() {
-  return (
-    <ApiImplementationRequired
-      title="Nhật ký hệ thống"
-      description="Chưa có API cung cấp audit log hệ thống."
-    />
-  );
-}

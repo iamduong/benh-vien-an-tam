@@ -736,7 +736,7 @@ function BookingForm({
             onChange={(event) =>
               onGenderChange(event.currentTarget.value as Gender | "")
             }
-            className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="h-10 w-full rounded-md border bg-white px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <option value="">Chọn giới tính</option>
             {genderOptions.map((option) => (

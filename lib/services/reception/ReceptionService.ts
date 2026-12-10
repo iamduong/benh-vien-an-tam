@@ -26,6 +26,7 @@ export type ReceptionRoomOption = {
   slotLoadCount: number;
   isDoctorScheduled: boolean;
   scheduledDoctorNames: string[];
+  scheduledDoctors: { uuid: string; name: string }[];
   isRecommended: boolean;
   canSelect: boolean;
   unavailableReason: string | null;
@@ -47,9 +48,9 @@ class ReceptionService {
     return response.data.data.map(toAppointment);
   }
 
-  async search(query: string, date: string, signal?: AbortSignal): Promise<ReceptionAppointment[]> {
+  async search(query: string, date: string, status = "", signal?: AbortSignal): Promise<ReceptionAppointment[]> {
     const response = await httpClient.get<ApiResponse<ApiAppointment[]>>("/internal/reception/appointments", {
-      params: { query: query.trim() || undefined, date },
+      params: { query: query.trim() || undefined, date, status: status || undefined },
       signal,
     });
     return response.data.data.map(toAppointment);

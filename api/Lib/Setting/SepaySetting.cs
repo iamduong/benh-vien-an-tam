@@ -7,7 +7,6 @@ public class SepaySetting
     public string AccessKey { get; set; } = string.Empty;
     public string SignKey { get; set; } = string.Empty;
     public string PartnerUrl { get; set; } = string.Empty;
-    public string RedirectUrl { get; set; } = string.Empty;
 
     public string AMOUNT_KEY = "${AMOUNT}";
     public string SEVQR_KEY = "${SEVQR}";

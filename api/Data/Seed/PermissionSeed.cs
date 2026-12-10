@@ -15,7 +15,7 @@ public static class PermissionSeed
         Create(Guid.Parse("6d32f7d6-e898-4bed-914f-2b9cda821a5f"), "medicine", "thuoc", "Danh mục thuốc", "Quản trị hệ thống"),
         Create(Guid.Parse("df8fc1d9-d239-4923-b0a9-613519e8ec36"), "account", "tai-khoan", "Tài khoản", "Quản trị hệ thống"),
         Create(Guid.Parse("7e7b7ca9-d117-4d8d-9bea-74f4c707e11e"), "report", "bao-cao-he-thong", "Báo cáo hệ thống", "Quản trị hệ thống"),
-        Create(Guid.Parse("e0bb4c61-9b29-4cbe-b95a-90aaa1703833"), "audit", "nhat-ky-he-thong", "Nhật ký hệ thống", "Quản trị hệ thống"),
+        Create(Guid.Parse("e0bb4c61-9b29-4cbe-b95a-90aaa1703833"), "audit", "nhat-ky-thanh-toan", "Nhật ký thanh toán", "Quản trị hệ thống"),
         Create(Guid.Parse("5ec6258d-0ba0-40bf-843c-39b90e22a261"), "schedule", "khung-gio-lam-viec", "Khung giờ làm việc", "Quản trị hệ thống"),
         Create(Guid.Parse("6a64941b-93ae-4e14-a65d-a89a904b2c36"), "permission", "phan-quyen", "Vai trò & quyền hạn", "Quản trị hệ thống"),
 
