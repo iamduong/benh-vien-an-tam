@@ -15,6 +15,7 @@ namespace api.Controller;
 [Authorize]
 public class InternalClinicalController(
     DoctorAppointmentService appointmentService,
+    DoctorDashboardService dashboardService,
     ClinicalExaminationService examinationService,
     PrescriptionManagementService prescriptionService,
     DBContext dbContext) : ControllerBase
@@ -27,6 +28,46 @@ public class InternalClinicalController(
             .Where(item => item.AccountUuid == accountUuid && item.DeletedAt == null)
             .Select(item => (Guid?)item.Uuid)
             .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    [HttpGet("dashboard")]
+    [RequirePermission("Tổng quan bác sĩ:read")]
+    public async Task<IActionResult> GetDashboard(
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] string? q,
+        [FromQuery] AppointmentStatus? status,
+        CancellationToken cancellationToken)
+    {
+        if (from.HasValue && to.HasValue && from.Value > to.Value)
+        {
+            return ApiResponse<object>.BadRequest(
+                null,
+                "Ngày bắt đầu không được sau ngày kết thúc.");
+        }
+
+        var doctorUuid = await GetCurrentDoctorUuidAsync(cancellationToken);
+        if (!doctorUuid.HasValue)
+        {
+            return ApiResponse<object>.Forbidden("Tài khoản hiện tại không gắn với hồ sơ bác sĩ hợp lệ.");
+        }
+
+        var result = await dashboardService.GetDashboardAsync(
+            doctorUuid.Value,
+            from,
+            to,
+            q,
+            status,
+            cancellationToken);
+
+        if (result is null)
+        {
+            return ApiResponse<object>.NotFound("Không tìm thấy hồ sơ bác sĩ.");
+        }
+
+        return ApiResponse<DoctorDashboardResponse>.RequestSuccess(
+            result,
+            "Lấy dữ liệu tổng quan bác sĩ thành công.");
     }
 
     [HttpGet("appointments")]

@@ -8,6 +8,7 @@ import {
   MedicalServicesManagementScreen,
   MedicinesManagementScreen,
 } from "@/components/internal/trang-tong/system-management/catalog-management-screens";
+import { SystemReportsScreen } from "@/components/internal/trang-tong/system-management/system-reports-screen";
 import { TimeWorkingCatalogScreen } from "@/components/internal/trang-tong/working-hours-screens";
 import { PaymentAuditScreen } from "@/components/internal/trang-tong/payment-audit-screen";
 
@@ -27,12 +28,11 @@ export function SystemScreens({ slug }: { slug: string }) {
   }
 }
 
-function SystemReportsScreen() {
+function SystemAuditScreen() {
   return (
     <ApiImplementationRequired
-      title="Báo cáo hệ thống"
-      description="Chưa có API báo cáo và thống kê toàn hệ thống."
+      title="Nhật ký hệ thống"
+      description="Chưa có API cung cấp audit log hệ thống."
     />
   );
 }
-
