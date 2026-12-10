@@ -105,6 +105,8 @@ type CatalogConfig<T extends ManagedRecord> = {
   onDelete?: (item:T) => Promise<void>;
   onRestore?: (item:T) => Promise<void>;
   hideDeletionControls?: boolean;
+  showInactiveStat?: boolean;
+  paginationAlwaysVisible?: boolean;
   renderStatus?: (item: T, onChange: (active: boolean) => void) => ReactNode;
   onFormClose?: () => void;
 };
@@ -159,6 +161,7 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
   );
   const detailItem = items.find((item) => item.uuid === detailId) ?? null;
   const activeCount = items.filter((item) => !isDeleted(item) && item.status === BaseStatus.Active).length;
+  const inactiveCount = items.filter((item) => !isDeleted(item) && item.status === BaseStatus.InActive).length;
   const deletedCount = items.filter(isDeleted).length;
   const insuredCount = items.filter((item) => "isInsured" in item && item.isInsured).length;
 
@@ -338,6 +341,7 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
       <MetricGrid>
         <MetricCard label="Tổng bản ghi" value={String(items.length)} detail={`${items.length - deletedCount} bản ghi hiện hành`} icon={config.icon} />
         <MetricCard label="Đang hoạt động" value={String(activeCount)} detail="Không bao gồm bản ghi đã xóa" icon={<Activity className="size-5" />} tone="green" />
+        {config.showInactiveStat ? <MetricCard label="Đang không hoạt động" value={String(inactiveCount)} detail="Thuốc đang tạm ngưng" icon={<Activity className="size-5" />} tone="amber" /> : null}
         {!config.hideDeletionControls ? <MetricCard label="Đã xóa" value={String(deletedCount)} detail="Có thể khôi phục bất kỳ lúc nào" icon={<Trash2 className="size-5" />} tone="red" /> : null}
         <MetricCard label={"isInsured" in (items[0] ?? {}) ? "Có bảo hiểm" : "Cập nhật gần đây"} value={"isInsured" in (items[0] ?? {}) ? String(insuredCount) : String(items.filter((item) => item.updatedAt >= new Date("2026-08-14")).length)} detail={"isInsured" in (items[0] ?? {}) ? "Theo cấu hình danh mục" : "Từ 14/08/2026"} icon={<ShieldCheck className="size-5" />} tone="cyan" />
       </MetricGrid>
@@ -380,7 +384,7 @@ function CatalogManagementScreen<T extends ManagedRecord>({ config }: { config: 
         {rows.length ? (
           <>
             <PortalTable caption={`Danh sách ${config.title.toLocaleLowerCase("vi")}`} columns={[...config.columns, "Trạng thái", "Thao tác"]} rows={rows} />
-            <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredItems.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} />
+            <PortalPagination page={safePage} pageSize={pageSize} totalItems={filteredItems.length} onPageChange={setPage} onPageSizeChange={(value) => { setPageSize(value); setPage(1); }} alwaysVisible={config.paginationAlwaysVisible} />
           </>
         ) : (
           <div className="p-10 text-center text-sm text-muted-foreground">Không có bản ghi phù hợp với bộ lọc.</div>
@@ -707,9 +711,10 @@ export function HospitalsManagementScreen() {
     title: "Cơ sở y tế",
     singular: "cơ sở y tế",
     description: "Quản lý đầy đủ thông tin vận hành, nội dung giới thiệu và vòng đời dữ liệu của các cơ sở.",
-    icon: <HospitalIcon className="size-5" />,
-    initialItems: hospitals,
-    columns: ["Cơ sở", "Địa chỉ", "Số phòng", "Giờ làm việc", "Cập nhật"],
+     icon: <HospitalIcon className="size-5" />,
+     initialItems: hospitals,
+     paginationAlwaysVisible: true,
+     columns: ["Cơ sở", "Địa chỉ", "Số phòng", "Giờ làm việc", "Cập nhật"],
     searchText: (item) => `${item.name} ${item.slug} ${item.address}`,
     renderCells: (item) => [
       <div key="name"><div className="font-semibold">{item.name}</div><div className="mt-1 text-xs text-muted-foreground">/{item.slug}</div></div>,
@@ -880,10 +885,11 @@ export function DepartmentsManagementScreen() {
     eyebrow: "Danh mục chuyên môn",
     title: "Chuyên khoa",
     singular: "chuyên khoa",
-    description: "Quản lý định danh, nội dung mô tả và trạng thái sử dụng của danh mục chuyên khoa gốc.",
-    icon: <Stethoscope className="size-5" />,
-    initialItems: departments,
-     columns: ["Chuyên khoa", "slug", "Mô tả", "Cập nhật"],
+     description: "Quản lý định danh, nội dung mô tả và trạng thái sử dụng của danh mục chuyên khoa gốc.",
+     icon: <Stethoscope className="size-5" />,
+     initialItems: departments,
+     showInactiveStat: true,
+      columns: ["Chuyên khoa", "slug", "Mô tả", "Cập nhật"],
      searchText: (item) => `${item.name} ${item.slug} ${item.description}`,
      renderCells: (item) => [<div key="name" className="flex items-center gap-2"><span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-sky-50 p-1">{item.icon ? <img src={item.icon} alt="" className="size-full object-contain" /> : <Stethoscope className="size-4 text-primary" aria-hidden="true" />}</span><span className="font-semibold">{item.name}</span></div>, item.slug, <span key="description" className="block max-w-80 truncate">{item.description}</span>, dateTimeFormatter.format(item.updatedAt)],
      renderStatus: (item, onChange) => <Switch.Root key={`${item.uuid}-status`} aria-label={`Trạng thái chuyên khoa ${item.name}`} checked={item.status === BaseStatus.Active} onCheckedChange={onChange} className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-slate-300 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked]:bg-primary"><Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" /></Switch.Root>,
@@ -1120,9 +1126,10 @@ export function MedicinesManagementScreen() {
     title: "Danh mục thuốc",
     singular: "thuốc",
     description: "Quản lý thuốc gốc từ Medicine model; tồn kho vẫn được theo dõi riêng tại từng chi nhánh.",
-    icon: <PackageSearch className="size-5" />,
-    initialItems: medicines,
-    columns: ["Thuốc", "Mô tả", "Đơn vị", "Đơn giá", "Bảo hiểm", "Cập nhật"],
+     icon: <PackageSearch className="size-5" />,
+     initialItems: medicines,
+     showInactiveStat: true,
+     columns: ["Thuốc", "Mô tả", "Đơn vị", "Đơn giá", "Bảo hiểm", "Cập nhật"],
     searchText: (item) => `${item.name} ${item.description} ${medicineUnitLabels[item.unit]}`,
     renderCells: (item) => [item.name, <span key="description" className="block max-w-72 whitespace-normal">{item.description}</span>, medicineUnitLabels[item.unit], moneyFormatter.format(item.price), item.isInsured ? `${Math.round(item.insuranceCap * 100)}%` : "Không", dateTimeFormatter.format(item.updatedAt)],
      renderStatus: (item, onChange) => <Switch.Root key={`${item.uuid}-status`} aria-label={`Trạng thái thuốc ${item.name}`} checked={item.status === BaseStatus.Active} onCheckedChange={onChange} className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-slate-300 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked]:bg-primary"><Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" /></Switch.Root>,

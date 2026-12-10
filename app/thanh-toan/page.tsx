@@ -25,15 +25,9 @@ export default async function PaymentPage({
     orderId: readParam(params, "orderId"),
     amount: readParam(params, "amount"),
     orderInfo: readParam(params, "orderInfo"),
-    type: readParam(params, "type"),
-    expiresAt: readParam(params, "expiresAt"),
     signature: readParam(params, "signature"),
+    returnUrl: readParam(params, "returnUrl") || undefined,
   };
 
-  return (
-    <PaymentGateway
-      key={Object.values(query).join(":")}
-      query={query}
-    />
-  );
+  return <PaymentGateway key={Object.values(query).join(":")} query={query} />;
 }

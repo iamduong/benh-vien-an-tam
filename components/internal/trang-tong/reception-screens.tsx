@@ -20,7 +20,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import {
-  ApiImplementationRequired,
   DetailGrid,
   DetailItem,
   INTERNAL_PAGE_SIZE,
@@ -35,6 +34,7 @@ import {
 import { BranchRoomsScreen } from "@/components/internal/trang-tong/branch-screens";
 import { HospitalReviewsScreen as HospitalReviewsManagementScreen } from "@/components/internal/trang-tong/hospital-reviews-screen";
 import { ReceptionCheckinScreen } from "@/components/internal/trang-tong/reception-checkin-screen";
+import { PaymentDispensingScreen } from "@/components/internal/trang-tong/payment-dispensing-screen";
 import { useToast } from "@/components/toast/toast-context";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -335,7 +335,7 @@ function StaffDashboard() {
             <DetailGrid>
               <DetailItem label="Người bệnh" value={detailAppointment.patientName} />
               <DetailItem label="Trạng thái" value={<AppointmentStatusBadge status={detailAppointment.status} />} />
-              <DetailItem label="Mã BHYT" value={detailAppointment.medicalCode || "Chưa có"} />
+              <DetailItem label="Mã BHYT" value={detailAppointment.medicalCode || "Không có BHYT"} />
               <DetailItem label="Số điện thoại" value={detailAppointment.phone || "Chưa có"} />
               <DetailItem label="Giờ hẹn" value={dateTimeFormatter.format(detailAppointment.appointmentDate)} />
               <DetailItem label="Ca khám" value={detailAppointment.timeSlotLabel || "Theo giờ hẹn"} />
@@ -594,7 +594,7 @@ function OverviewContent({
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         {item.code}
-        {item.medicalCode ? ` · BHYT: ${item.medicalCode}` : ""}
+        {item.medicalCode ? ` · BHYT: ${item.medicalCode}` : " · Không có BHYT"}
         {item.phone ? ` · ${item.phone}` : ""}
       </p>
     </div>,
@@ -1260,15 +1260,6 @@ function getErrorMessage(error: unknown, fallback: string) {
     return error.response.data.message;
   }
   return error instanceof Error ? error.message : fallback;
-}
-
-function PaymentDispensingScreen() {
-  return (
-    <ApiImplementationRequired
-      title="Thanh toán và cấp thuốc"
-      description="Chưa có API dành cho lễ tân để lấy hàng chờ thanh toán và cấp thuốc."
-    />
-  );
 }
 
 function StaffReviewsScreen() {

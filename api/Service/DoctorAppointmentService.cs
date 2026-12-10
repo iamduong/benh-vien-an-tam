@@ -119,16 +119,28 @@ public class DoctorAppointmentService(DBContext dbContext)
                 })
             .ToListAsync(cancellationToken);
 
-        var availableMedicines = await dbContext.Medicines
+        var medicineOptions = await dbContext.Medicines
             .Where(x => x.Status == BaseStatus.Active && x.DeletedAt == null)
             .Take(10)
-            .Select(x => new ClinicalMedicineOptionResponse
+            .Select(x => new
             {
                 Uuid = x.Uuid.ToString(),
                 Name = x.Name,
                 Unit = x.Unit.ToString()
             })
             .ToListAsync(cancellationToken);
+        var medicineUuids = medicineOptions.Select(item => Guid.Parse(item.Uuid)).ToArray();
+        var inventory = await dbContext.MedicineInventories
+            .Where(item => item.HospitalUuid == appointment.HospitalUuid && item.DeletedAt == null
+                && item.MedicineUuid.HasValue && medicineUuids.Contains(item.MedicineUuid.Value))
+            .ToDictionaryAsync(item => item.MedicineUuid!.Value, item => (int?)item.Quantity, cancellationToken);
+        var availableMedicines = medicineOptions.Select(item => new ClinicalMedicineOptionResponse
+        {
+            Uuid = item.Uuid,
+            Name = item.Name,
+            Unit = item.Unit,
+            InventoryQuantity = inventory.GetValueOrDefault(Guid.Parse(item.Uuid))
+        }).ToList();
 
         var roomName = await dbContext.Rooms
             .Where(r => r.Uuid == appointment.RoomUuid && r.DeletedAt == null)
@@ -156,10 +168,11 @@ public class DoctorAppointmentService(DBContext dbContext)
                             Unit = m.Unit.ToString(),
                             Quantity = pd.Quantity,
                             QuantityPerDose = pd.QuantityPerDose,
-                            DosesPerDay = pd.DosesPerDay,
-                            Duration = pd.Duration,
-                            Note = pd.Note
-                        })
+                             DosesPerDay = pd.DosesPerDay,
+                             Duration = pd.Duration,
+                             Note = pd.Note,
+                             IsExternal = pd.IsExternal
+                         })
                     .ToList()
             })
             .FirstOrDefaultAsync(cancellationToken);

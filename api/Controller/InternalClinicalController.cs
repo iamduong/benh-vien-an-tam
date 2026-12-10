@@ -179,7 +179,9 @@ public class InternalClinicalController(
     [HttpGet("medicines/search")]
     public async Task<IActionResult> SearchMedicines([FromQuery] string? keyword, CancellationToken cancellationToken)
     {
-        var result = await examinationService.SearchMedicinesAsync(keyword, cancellationToken);
+        var doctorUuid = await GetCurrentDoctorUuidAsync(cancellationToken);
+        if (!doctorUuid.HasValue) return Unauthorized(new { message = "Không tìm thấy hồ sơ bác sĩ." });
+        var result = await examinationService.SearchMedicinesAsync(doctorUuid.Value, keyword, cancellationToken);
         return ApiResponse<object>.RequestSuccess(result, "Tìm kiếm thuốc thành công.");
     }
 

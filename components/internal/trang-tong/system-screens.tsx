@@ -10,6 +10,7 @@ import {
 } from "@/components/internal/trang-tong/system-management/catalog-management-screens";
 import { SystemReportsScreen } from "@/components/internal/trang-tong/system-management/system-reports-screen";
 import { TimeWorkingCatalogScreen } from "@/components/internal/trang-tong/working-hours-screens";
+import { PaymentAuditScreen } from "@/components/internal/trang-tong/payment-audit-screen";
 
 export function SystemScreens({ slug }: { slug: string }) {
   switch (slug) {
@@ -20,7 +21,7 @@ export function SystemScreens({ slug }: { slug: string }) {
     case "thuoc": return <MedicinesManagementScreen />;
     case "tai-khoan": return <AccountsManagementScreen />;
     case "bao-cao": return <SystemReportsScreen />;
-    case "nhat-ky-he-thong": return <SystemAuditScreen />;
+    case "nhat-ky-thanh-toan": return <PaymentAuditScreen />;
     case "khung-gio-lam-viec": return <TimeWorkingCatalogScreen />;
     case "phan-quyen": return <PermissionManagementScreen />;
     default: return null;

@@ -31,6 +31,7 @@ public class ClinicalMedicineOptionResponse
     public string Uuid { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Unit { get; set; } = string.Empty;
+    public int? InventoryQuantity { get; set; }
 }
 
 public class AddMedicalServiceRequest
@@ -68,6 +69,7 @@ public class PrescriptionDetailResponse
     public int DosesPerDay { get; set; }
     public int Duration { get; set; }
     public string Note { get; set; } = string.Empty;
+    public bool IsExternal { get; set; }
 }
 
 public class SavePrescriptionRequest
@@ -84,4 +86,5 @@ public class SavePrescriptionDetailItem
     public int DosesPerDay { get; set; }
     public int Duration { get; set; }
     public string Note { get; set; } = string.Empty;
+    public bool IsExternal { get; set; }
 }

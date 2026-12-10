@@ -2,9 +2,8 @@ export type PaymentEndpointQuery = {
   orderId: string;
   amount: string;
   orderInfo: string;
-  type: string;
-  expiresAt: string;
   signature: string;
+  returnUrl?: string;
 };
 
 export type ResultEndpoint = {
@@ -15,7 +14,6 @@ export type ResultEndpoint = {
   amount: number;
   content: string;
   payUrl: string;
-  expiresAt: string;
 };
 
 export type PaymentApiErrorResponse = {

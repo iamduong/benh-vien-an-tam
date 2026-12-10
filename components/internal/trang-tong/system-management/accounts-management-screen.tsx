@@ -7,6 +7,7 @@ import {
   Search,
   ShieldAlert,
   Stethoscope,
+  UserRound,
   UsersRound,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -32,6 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getRoleBadgeColors } from "@/lib/role-badge-colors";
 import {
   adminAccountService,
   type AdminAccountItem,
@@ -147,9 +149,19 @@ export function AccountsManagementScreen() {
       (hospitalUuid === "all" || account.hospitalUuid === hospitalUuid) &&
       (status === "all" || account.status === status);
   });
+  const sortedAccounts = [...filteredAccounts].sort((left, right) => {
+    const leftRole = left.roleName?.trim() ?? "";
+    const rightRole = right.roleName?.trim() ?? "";
+
+    if (!leftRole && rightRole) return 1;
+    if (leftRole && !rightRole) return -1;
+
+    return leftRole.localeCompare(rightRole, "vi", { sensitivity: "base" }) ||
+      left.phone.localeCompare(right.phone, "vi");
+  });
   const totalPages = Math.max(1, Math.ceil(filteredAccounts.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paginatedAccounts = filteredAccounts.slice(
+  const paginatedAccounts = sortedAccounts.slice(
     (safePage - 1) * pageSize,
     safePage * pageSize,
   );
@@ -303,11 +315,20 @@ export function AccountsManagementScreen() {
 
   const rows = paginatedAccounts.map((account) => {
     const enabled = account.status === BaseStatus.Active;
+    const roleName = account.roleName?.trim();
+
     return [
       <div key={`${account.uuid}-identity`}>
         <p>{account.phone}</p>
       </div>,
-      <StatusPill key={`${account.uuid}-role`} tone={account.roleIsDoctor ? "blue" : "purple"}>{account.roleName ?? "Chưa gán role"}</StatusPill>,
+      roleName ? (
+        <StatusPill
+          key={`${account.uuid}-role`}
+          style={getRoleBadgeColors(roleName) ?? undefined}
+        >
+          {roleName}
+        </StatusPill>
+      ) : <span className="text-muted-foreground">Chưa có quyền</span>,
       account.hospitalName ?? "Toàn hệ thống",
       account.email || <span className="text-muted-foreground">Chưa có email</span>,
       <div key={`${account.uuid}-status`} className="flex items-center whitespace-nowrap">
@@ -333,8 +354,9 @@ export function AccountsManagementScreen() {
       <PortalPageHeader eyebrow="Kiểm soát truy cập" title="Tài khoản hệ thống" description="Quản lý trạng thái, role, chi nhánh và vòng đời dữ liệu của tài khoản nhân sự." actions={<Button type="button" size="sm" disabled={submitting} onClick={openCreate}><Plus />Tạo tài khoản</Button>} />
       <MetricGrid>
         <MetricCard label="Đang quản lý" value={String(activeAccounts.length)} detail={`${activeAccounts.filter((item) => item.status === BaseStatus.Active).length} tài khoản hoạt động`} icon={<UsersRound className="size-5" />} />
-        <MetricCard label="Role đang dùng" value={String(new Set(activeAccounts.map((item) => item.roleUuid)).size)} detail={`${options.roles.length} role đã cấu hình`} icon={<ShieldAlert className="size-5" />} tone="cyan" />
+         <MetricCard label="Role đang dùng" value={String(new Set(activeAccounts.map((item) => item.roleUuid)).size)} detail={`${options.roles.length} role đã cấu hình`} icon={<ShieldAlert className="size-5" />} tone="cyan" />
          <MetricCard label="Bác sĩ" value={String(activeAccounts.filter((item) => item.roleIsDoctor).length)} detail="Theo danh sách hiện hành" icon={<Stethoscope className="size-5" />} tone="green" />
+         <MetricCard label="Bệnh nhân" value={String(activeAccounts.filter((item) => !item.roleUuid).length)} detail="Tài khoản không có quyền" icon={<UserRound className="size-5" />} tone="amber" />
       </MetricGrid>
       <PortalSection title="Danh sách tài khoản" description={`${filteredAccounts.length} kết quả theo bộ lọc hiện tại`}>
         <form

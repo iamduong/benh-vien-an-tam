@@ -64,7 +64,7 @@ export const combinedPortalSections: CombinedPortalSection[] = [
       item("thuoc", "thuoc", "Danh mục thuốc", "Quản lý danh mục thuốc dùng chung giữa các chi nhánh.", "medicine"),
       item("tai-khoan", "tai-khoan", "Tài khoản", "Quản lý tài khoản và quản trị viên chi nhánh.", "account"),
       item("bao-cao-he-thong", "bao-cao", "Báo cáo hệ thống", "Xem báo cáo tổng hợp không bao gồm nội dung lâm sàng chi tiết.", "report"),
-      item("nhat-ky-he-thong", "nhat-ky-he-thong", "Nhật ký hệ thống", "Theo dõi audit log và các hành động quản trị quan trọng.", "audit"),
+      item("nhat-ky-thanh-toan", "nhat-ky-thanh-toan", "Nhật ký thanh toán", "Theo dõi các giao dịch thanh toán và đối soát.", "audit"),
       item("khung-gio-lam-viec", "khung-gio-lam-viec", "Khung giờ làm việc", "Quản lý danh mục khung giờ dùng chung trong hệ thống.", "schedule"),
       item("phan-quyen", "phan-quyen", "Vai trò & quyền hạn", "Quản lý role và permission của cổng nội bộ.", "permission"),
     ],

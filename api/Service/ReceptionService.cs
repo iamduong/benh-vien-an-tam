@@ -1,4 +1,5 @@
 using System.Globalization;
+using api.Contract;
 using api.Contract.Reception;
 using api.Lib;
 using api.Model;
@@ -7,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace api.Service;
 
-public sealed class ReceptionService(DBContext dbContext)
+public sealed class ReceptionService(DBContext dbContext, Insurance insurance)
 {
     private static readonly AppointmentStatus[] QueueStatuses =
         [AppointmentStatus.CheckedIn, AppointmentStatus.InProgress];
@@ -159,7 +160,7 @@ public sealed class ReceptionService(DBContext dbContext)
                 Uuid = item.Uuid,
                 Code = AppointmentCode(item.Uuid),
                 PatientName = item.PatientName,
-                MedicalCode = !string.IsNullOrWhiteSpace(patient?.MedicalCode) ? patient.MedicalCode : item.MedicalCode,
+                MedicalCode = NormalizeMedicalCode(patient?.MedicalCode ?? item.MedicalCode),
                 Phone = phone,
                 Gender = item.Gender.ToString(),
                 AppointmentDate = item.AppointmentDate,
@@ -327,6 +328,7 @@ public sealed class ReceptionService(DBContext dbContext)
         Guid accountHospitalUuid,
         string? query,
         string? date,
+        AppointmentStatus? status,
         CancellationToken cancellationToken)
     {
         if (!TryGetLocalDay(date, out var startUtc, out var endUtc))
@@ -340,6 +342,9 @@ public sealed class ReceptionService(DBContext dbContext)
             .OrderBy(item => item.AppointmentDate)
             .Take(500)
             .ToListAsync(cancellationToken);
+
+        if (status.HasValue)
+            appointments = appointments.Where(item => item.Status == status.Value).ToList();
 
         var patientIds = appointments.Where(item => item.PatientUuid.HasValue)
             .Select(item => item.PatientUuid!.Value).Distinct().ToArray();
@@ -373,11 +378,6 @@ public sealed class ReceptionService(DBContext dbContext)
                 || item.MedicalCode.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                 || item.Phone.Contains(keyword, StringComparison.OrdinalIgnoreCase));
         }
-        else
-        {
-            responses = responses.Where(item => item.Status is "Approved" or "CheckedIn" or "InProgress");
-        }
-
         return (responses.Take(50).ToList(), null);
     }
 
@@ -464,9 +464,7 @@ public sealed class ReceptionService(DBContext dbContext)
         var roomOptions = roomEntities.Select(room =>
         {
             var roomAssignments = assignments.Where(item => item.RoomUuid == room.Uuid).ToList();
-            var hasExpectedDoctor = appointment.DoctorUuid.HasValue
-                ? roomAssignments.Any(item => item.DoctorUuid == appointment.DoctorUuid.Value)
-                : roomAssignments.Count > 0;
+            var hasExpectedDoctor = roomAssignments.Count > 0;
             var unavailableReason = room.Status switch
             {
                 RoomStatus.Disabled => "Phòng đã bị vô hiệu hóa.",
@@ -482,6 +480,14 @@ public sealed class ReceptionService(DBContext dbContext)
                 SlotLoadCount = slotCounts.GetValueOrDefault(room.Uuid),
                 IsDoctorScheduled = roomAssignments.Count > 0,
                 ScheduledDoctorNames = roomAssignments.Select(item => item.Name).Distinct().ToList(),
+                ScheduledDoctors = roomAssignments
+                    .GroupBy(item => item.DoctorUuid)
+                    .Select(group => new ReceptionScheduledDoctorResponse
+                    {
+                        Uuid = group.Key,
+                        Name = group.First().Name
+                    })
+                    .ToList(),
                 IsRecommended = room.Uuid == recommendedRoomUuid,
                 CanSelect = unavailableReason is null,
                 UnavailableReason = unavailableReason
@@ -511,8 +517,8 @@ public sealed class ReceptionService(DBContext dbContext)
             item.Uuid == appointmentUuid && item.HospitalUuid == hospitalUuid && item.DeletedAt == null,
             cancellationToken);
         if (appointment is null) return (null, "Không tìm thấy lịch hẹn tại chi nhánh này.", 404);
-        if (appointment.Status != AppointmentStatus.Approved)
-            return (null, "Chỉ lịch đã xác nhận mới có thể check-in.", 409);
+        if (appointment.Status is not (AppointmentStatus.Approved or AppointmentStatus.CheckedIn))
+            return (null, "Chỉ lịch đã xác nhận hoặc vừa check-in mới có thể phân phòng.", 409);
 
         var room = await dbContext.Rooms.AsNoTracking().FirstOrDefaultAsync(item =>
             item.Uuid == roomUuid && item.HospitalUuid == hospitalUuid && item.DeletedAt == null,
@@ -520,14 +526,28 @@ public sealed class ReceptionService(DBContext dbContext)
         if (room is null || room.Status is not (RoomStatus.Available or RoomStatus.Occupied))
             return (null, "Phòng khám không khả dụng.", 422);
 
-        var hasDoctor = appointment.TimeSlot.HasValue && await dbContext.DoctorWorkingHours.AsNoTracking()
-            .AnyAsync(working => working.WorkingHourUuid == appointment.TimeSlot.Value
-                && working.RoomUuid == roomUuid, cancellationToken);
-        if (!hasDoctor)
+        var scheduledDoctors = appointment.TimeSlot.HasValue
+            ? await (from working in dbContext.DoctorWorkingHours.AsNoTracking()
+                     join schedule in dbContext.DoctorSchedules.AsNoTracking()
+                         on working.DoctorScheduleUuid equals schedule.Uuid
+                     join doctor in dbContext.DoctorProfiles.AsNoTracking()
+                         on schedule.DoctorUuid equals doctor.Uuid
+                     where working.WorkingHourUuid == appointment.TimeSlot.Value
+                         && working.RoomUuid == roomUuid
+                         && doctor.HospitalUuid == hospitalUuid
+                         && doctor.DeletedAt == null
+                     select doctor.Uuid).Distinct().ToListAsync(cancellationToken)
+            : [];
+        if (scheduledDoctors.Count == 0)
             return (null, "Phòng chưa có bác sĩ làm việc trong ca của lịch hẹn.", 422);
 
+        var assignedDoctorUuid = appointment.DoctorUuid.HasValue && scheduledDoctors.Contains(appointment.DoctorUuid.Value)
+            ? appointment.DoctorUuid.Value
+            : scheduledDoctors[0];
         appointment.RoomUuid = roomUuid;
-        appointment.Status = AppointmentStatus.CheckedIn;
+        appointment.DoctorUuid = assignedDoctorUuid;
+        if (appointment.Status == AppointmentStatus.Approved)
+            appointment.Status = AppointmentStatus.CheckedIn;
         appointment.UpdatedAt = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -536,7 +556,7 @@ public sealed class ReceptionService(DBContext dbContext)
             Uuid = appointment.Uuid,
             Code = AppointmentCode(appointment.Uuid),
             PatientName = appointment.PatientName,
-            MedicalCode = appointment.MedicalCode,
+            MedicalCode = NormalizeMedicalCode(appointment.MedicalCode),
             Gender = appointment.Gender.ToString(),
             AppointmentDate = appointment.AppointmentDate,
             Status = appointment.Status.ToString(),
@@ -547,7 +567,7 @@ public sealed class ReceptionService(DBContext dbContext)
         }, null, 200);
     }
 
-    private static ReceptionAppointmentResponse ToResponse(
+    private ReceptionAppointmentResponse ToResponse(
         Appointment item,
         IReadOnlyDictionary<Guid, PatientProfile> patients,
         IReadOnlyDictionary<Guid, string> phones,
@@ -561,7 +581,7 @@ public sealed class ReceptionService(DBContext dbContext)
             Uuid = item.Uuid,
             Code = AppointmentCode(item.Uuid),
             PatientName = item.PatientName,
-            MedicalCode = !string.IsNullOrWhiteSpace(patient?.MedicalCode) ? patient.MedicalCode : item.MedicalCode,
+            MedicalCode = NormalizeMedicalCode(patient?.MedicalCode ?? item.MedicalCode),
             Phone = phone ?? string.Empty,
             Gender = item.Gender.ToString(),
             AppointmentDate = item.AppointmentDate,
@@ -572,6 +592,20 @@ public sealed class ReceptionService(DBContext dbContext)
             RoomName = item.RoomUuid.HasValue ? rooms.GetValueOrDefault(item.RoomUuid.Value) : null,
             Note = item.Note
         };
+    }
+
+    private string NormalizeMedicalCode(string? medicalCode)
+    {
+        if (string.IsNullOrWhiteSpace(medicalCode)) return string.Empty;
+
+        try
+        {
+            return insurance.ValidateIdentity(medicalCode).Medical.InsuranceCardCode;
+        }
+        catch (InvalidException)
+        {
+            return string.Empty;
+        }
     }
 
     private async Task<List<ReceptionAppointmentResponse>> BuildResponsesAsync(

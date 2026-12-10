@@ -30,10 +30,11 @@ public class PrescriptionManagementService(DBContext dbContext)
                     Unit = m.Unit.ToString(),
                     Quantity = pd.Quantity,
                     QuantityPerDose = pd.QuantityPerDose,
-                    DosesPerDay = pd.DosesPerDay,
-                    Duration = pd.Duration,
-                    Note = pd.Note ?? string.Empty
-                })
+                     DosesPerDay = pd.DosesPerDay,
+                     Duration = pd.Duration,
+                     Note = pd.Note ?? string.Empty,
+                     IsExternal = pd.IsExternal
+                 })
             .ToListAsync(cancellationToken);
 
         return new PrescriptionResponse
@@ -99,6 +100,11 @@ public class PrescriptionManagementService(DBContext dbContext)
             if (!Guid.TryParse(item.MedicineUuid, out var medUuid)) continue;
 
             var medicine = await dbContext.Medicines.FindAsync([medUuid], cancellationToken);
+            var hasHospitalInventory = await dbContext.MedicineInventories.AnyAsync(
+                item => item.HospitalUuid == appointment.HospitalUuid
+                    && item.MedicineUuid == medUuid
+                    && item.DeletedAt == null,
+                cancellationToken);
             var detail = new PrescriptionDetail
             {
                 Uuid = Guid.NewGuid(),
@@ -109,7 +115,7 @@ public class PrescriptionManagementService(DBContext dbContext)
                 DosesPerDay = item.DosesPerDay,
                 Duration = item.Duration,
                 Price = medicine?.Price ?? 0,
-                IsExternal = false,
+                IsExternal = !hasHospitalInventory,
                 Note = item.Note ?? string.Empty
             };
             dbContext.PrescriptionDetails.Add(detail);

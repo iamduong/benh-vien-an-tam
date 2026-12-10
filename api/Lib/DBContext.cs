@@ -33,6 +33,7 @@ public class DBContext : DbContext
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<Prescription> Prescriptions => Set<Prescription>();
     public DbSet<PrescriptionDetail> PrescriptionDetails => Set<PrescriptionDetail>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Provider> Providers => Set<Provider>();
     public DbSet<ReviewDoctor> ReviewDoctors => Set<ReviewDoctor>();
     public DbSet<ReviewHospital> ReviewHospitals => Set<ReviewHospital>();
@@ -128,6 +129,8 @@ public class DBContext : DbContext
         ConfigureOneToMany<Prescription, Appointment>(modelBuilder, nameof(Prescription.AppointmentUuid));
         ConfigureOneToMany<PrescriptionDetail, Prescription>(modelBuilder, nameof(PrescriptionDetail.PrescriptionUuid));
         ConfigureOneToMany<PrescriptionDetail, Medicine>(modelBuilder, nameof(PrescriptionDetail.MedicineUuid));
+        ConfigureOneToMany<PaymentTransaction, Appointment>(modelBuilder, nameof(PaymentTransaction.AppointmentUuid));
+        ConfigureOneToMany<PaymentTransaction, Prescription>(modelBuilder, nameof(PaymentTransaction.PrescriptionUuid));
         ConfigureOneToMany<Appointment, PatientProfile>(modelBuilder, nameof(Appointment.PatientUuid));
         ConfigureOneToMany<Appointment, Hospital>(modelBuilder, nameof(Appointment.HospitalUuid));
         ConfigureOneToMany<Appointment, DoctorProfile>(modelBuilder, nameof(Appointment.DoctorUuid));

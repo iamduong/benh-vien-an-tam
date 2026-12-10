@@ -57,7 +57,6 @@ function normalizeResult(payload: RawResultEndpoint): ResultEndpoint {
     amount: payload.amount ?? 0,
     content: payload.content ?? "",
     payUrl: payload.payUrl ?? "",
-    expiresAt: payload.expiresAt ?? "",
   };
 
   if (
@@ -65,7 +64,6 @@ function normalizeResult(payload: RawResultEndpoint): ResultEndpoint {
     !result.orderUuid ||
     !result.content ||
     !result.payUrl ||
-    !result.expiresAt ||
     !Number.isFinite(result.amount)
   ) {
     throw new PaymentServiceError(
@@ -86,8 +84,6 @@ export class PaymentService {
             orderId: query.orderId,
             amount: query.amount,
             orderInfo: query.orderInfo,
-            type: query.type,
-            expiresAt: query.expiresAt,
             signature: query.signature,
           },
           signal,
@@ -100,6 +96,21 @@ export class PaymentService {
       }
 
       return normalizeResult(payload);
+    } catch (error) {
+      throw toPaymentError(error);
+    }
+  }
+
+  async getStatus(orderId: string, signal?: AbortSignal) {
+    try {
+      const response = await httpClient.get<
+        ApiResponse<{
+          status: "Pending" | "Paid" | "Failed";
+          isPaid: boolean;
+          referenceCode: string | null;
+        }>
+      >(`/payment/status/${encodeURIComponent(orderId)}`, { signal });
+      return response.data.data;
     } catch (error) {
       throw toPaymentError(error);
     }

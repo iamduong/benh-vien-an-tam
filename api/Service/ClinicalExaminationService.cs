@@ -117,8 +117,13 @@ public class ClinicalExaminationService(DBContext dbContext)
     }
 
     public async Task<List<ClinicalMedicineOptionResponse>> SearchMedicinesAsync(
-        string? keyword, CancellationToken cancellationToken)
+        Guid doctorUuid, string? keyword, CancellationToken cancellationToken)
     {
+        var hospitalUuid = await dbContext.DoctorProfiles
+            .Where(item => item.Uuid == doctorUuid && item.DeletedAt == null)
+            .Select(item => item.HospitalUuid)
+            .FirstOrDefaultAsync(cancellationToken);
+
         var query = dbContext.Medicines
             .Where(x => x.Status == BaseStatus.Active && x.DeletedAt == null);
 
@@ -127,9 +132,10 @@ public class ClinicalExaminationService(DBContext dbContext)
             query = query.Where(x => x.Name.Contains(keyword));
         }
 
-        var list = await query
-            .Take(10)
-            .Select(x => new ClinicalMedicineOptionResponse
+        var medicines = await query
+            .OrderBy(item => item.Name)
+            .Take(50)
+            .Select(x => new
             {
                 Uuid = x.Uuid.ToString(),
                 Name = x.Name,
@@ -137,6 +143,20 @@ public class ClinicalExaminationService(DBContext dbContext)
             })
             .ToListAsync(cancellationToken);
 
-        return list;
+        var medicineUuids = medicines.Select(item => Guid.Parse(item.Uuid)).ToArray();
+        var inventory = hospitalUuid.HasValue
+            ? await dbContext.MedicineInventories
+                .Where(item => item.HospitalUuid == hospitalUuid && item.DeletedAt == null
+                    && item.MedicineUuid.HasValue && medicineUuids.Contains(item.MedicineUuid.Value))
+                .ToDictionaryAsync(item => item.MedicineUuid!.Value, item => (int?)item.Quantity, cancellationToken)
+            : [];
+
+        return medicines.Select(item => new ClinicalMedicineOptionResponse
+        {
+            Uuid = item.Uuid,
+            Name = item.Name,
+            Unit = item.Unit,
+            InventoryQuantity = inventory.GetValueOrDefault(Guid.Parse(item.Uuid), null)
+        }).ToList();
     }
 }

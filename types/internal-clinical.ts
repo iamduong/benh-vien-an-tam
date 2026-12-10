@@ -37,6 +37,7 @@ export interface ClinicalMedicineOption {
     uuid: string;
     name: string;
     unit: string;
+    inventoryQuantity: number | null;
 }
 
 export interface PrescriptionDetail {
@@ -49,6 +50,7 @@ export interface PrescriptionDetail {
     dosesPerDay: number;
     duration: number;
     note: string;
+    isExternal: boolean;
 }
 
 export interface Prescription {

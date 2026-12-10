@@ -17,55 +17,30 @@ public sealed class Sepay(IOptions<SepaySetting> options)
     - value: cost to be paid
     - type: prescription or appointment
     */
-    public SepayType.CreateEndpoint CreateEndpoint(Guid orderId, string code, string type, int value)
+    public SepayType.CreateEndpoint CreateEndpoint(Guid orderId, string code, int value)
     {
         string orderInfo = "SEVQR" + code;
         int amount = value;
-        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(15).ToUnixTimeSeconds();
-
-        var rawSignature =
-        "accessKey=" + this._setting.AccessKey +
-        "&amount=" + amount +
-        "&orderId=" + orderId.ToString() +
-        "&orderInfo" + orderInfo +
-        "&type=" + type +
-        "&partnerCode=" + this._setting.PartnerCode +
-        "&expiresAt=" + expiresAt +
-        "&redirectUrl" + this._setting.RedirectUrl;
-
-        var signature = getSignature(rawSignature, this._setting.SignKey);
+        var signature = CreateSignature(orderId, amount, orderInfo);
 
         string endpoint = this._setting.PartnerUrl;
         endpoint +=
         "?orderId=" + orderId.ToString() +
         "&amount=" + value +
         "&orderInfo=" + orderInfo +
-        "&type=" + type +
-        "&expiresAt=" + expiresAt +
         "&signature=" + signature;
 
         return new SepayType.CreateEndpoint
         {
             Amount = value,
             Content = orderInfo,
-            Endpoint = endpoint,
-            ExpiresAt = expiresAt
+            Endpoint = endpoint
         };
     }
 
     public bool CheckSignature(SepayType.CheckEndpoint param)
     {
-        var rawSignature =
-        "accessKey=" + this._setting.AccessKey +
-        "&amount=" + param.Amount +
-        "&orderId=" + param.OrderId.ToString() +
-        "&orderInfo" + param.OrderInfo +
-        "&type=" + param.Type +
-        "&partnerCode=" + this._setting.PartnerCode +
-        "&expiresAt=" + param.ExpiresAt +
-        "&redirectUrl" + this._setting.RedirectUrl;
-
-        var expectedSignature = getSignature(rawSignature, this._setting.SignKey);
+        var expectedSignature = CreateSignature(param.OrderId, param.Amount, param.OrderInfo);
 
         if (param.Signature.Length != expectedSignature.Length)
         {
@@ -75,6 +50,18 @@ public sealed class Sepay(IOptions<SepaySetting> options)
         return CryptographicOperations.FixedTimeEquals(
             Encoding.ASCII.GetBytes(param.Signature.ToLowerInvariant()),
             Encoding.ASCII.GetBytes(expectedSignature));
+    }
+
+    private string CreateSignature(Guid orderId, int amount, string orderInfo)
+    {
+        var rawSignature =
+            "accessKey=" + this._setting.AccessKey +
+            "&amount=" + amount +
+            "&orderId=" + orderId +
+            "&orderInfo=" + orderInfo +
+            "&partnerCode=" + this._setting.PartnerCode;
+
+        return getSignature(rawSignature, this._setting.SignKey);
     }
 
     public string CreatePayUrl(int amount, string sevqr)
