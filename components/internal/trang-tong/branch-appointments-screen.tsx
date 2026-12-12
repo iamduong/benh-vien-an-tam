@@ -197,6 +197,7 @@ export function BranchAppointmentsScreen() {
     appointment.doctorName || "Chưa phân bác sĩ",
     appointment.roomName || "Chưa phân phòng",
     <AppointmentStatusPill key="status" status={appointment.status} />,
+    formatCurrency(appointment.paidAmount),
     <div key="actions" className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant="outline" disabled={isSaving} onClick={() => viewAppointment(appointment)}><Eye />Chi tiết</Button>
       {canUpdate && appointment.status === AppointmentStatus.Pending ? (
@@ -222,7 +223,7 @@ export function BranchAppointmentsScreen() {
         <MetricCard label="Tổng lịch hẹn" value={String(appointments.length)} detail="Theo điều kiện lọc hiện tại" icon={<CalendarCheck className="size-5" />} />
         <MetricCard label="Chờ duyệt" value={String(appointments.filter((item) => item.status === AppointmentStatus.Pending).length)} detail="Cần tiếp nhận" icon={<CalendarCheck className="size-5" />} tone="amber" />
         <MetricCard label="Đã duyệt" value={String(appointments.filter((item) => item.status === AppointmentStatus.Approved).length)} detail="Sẵn sàng phục vụ" icon={<Check className="size-5" />} tone="blue" />
-        <MetricCard label="Đã thanh toán" value={String(appointments.filter((item) => item.isPaid).length)} detail="Đã hoàn tất tiền đặt cọc" icon={<Check className="size-5" />} tone="green" />
+         <MetricCard label="Đã đặt cọc" value={String(appointments.filter((item) => item.paidAmount > 0).length)} detail="Có phát sinh tiền đặt cọc" icon={<Check className="size-5" />} tone="green" />
       </MetricGrid>
 
       <Dialog open={Boolean(viewedAppointment)} onOpenChange={(open) => { if (!open && !isSaving) setViewedAppointment(null); }}>
@@ -305,7 +306,7 @@ export function BranchAppointmentsScreen() {
                   <h3 className="mb-4 text-lg font-semibold text-[#173b57]">Thông tin hóa đơn</h3>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Detail label="Tổng tiền" value={formatCurrency(viewedAppointment.totalPrice)} />
-                    <Detail label="Đã trả" value={formatCurrency(viewedAppointment.paidAmount)} />
+                     <Detail label="Đã đặt cọc" value={formatCurrency(viewedAppointment.paidAmount)} />
                   </div>
                 </section>
               </section>
@@ -354,7 +355,7 @@ export function BranchAppointmentsScreen() {
             <Button type="submit" className="h-10 px-4">Lọc</Button>
           </div>
         </form>
-        {rows.length ? <PortalTable caption="Lịch hẹn thuộc chi nhánh" columns={["Ngày giờ", "Bệnh nhân", "Giới tính", "Các dịch vụ", "Bác sĩ", "Phòng", "Trạng thái", "Hành động"]} rows={rows} /> : <p className="p-8 text-center text-sm text-muted-foreground">Không có lịch hẹn phù hợp.</p>}
+         {rows.length ? <PortalTable caption="Lịch hẹn thuộc chi nhánh" columns={["Ngày giờ", "Bệnh nhân", "Giới tính", "Các dịch vụ", "Bác sĩ", "Phòng", "Trạng thái", "Đã đặt cọc", "Hành động"]} rows={rows} /> : <p className="p-8 text-center text-sm text-muted-foreground">Không có lịch hẹn phù hợp.</p>}
         <PortalPagination
           page={safePage}
           pageSize={pageSize}

@@ -6,7 +6,9 @@ using api.Lib;
 
 namespace api.Service;
 
-public class ClinicalExaminationService(DBContext dbContext)
+public class ClinicalExaminationService(
+    DBContext dbContext,
+    HospitalPaymentService hospitalPaymentService)
 {
     public async Task<ClinicalMedicalServiceResponse?> AddMedicalServiceAsync(
         Guid doctorUuid, Guid appointmentUuid, AddMedicalServiceRequest request, CancellationToken cancellationToken)
@@ -37,6 +39,9 @@ public class ClinicalExaminationService(DBContext dbContext)
 
         dbContext.AppointmentMedicalServices.Add(appointmentMedicalService);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await hospitalPaymentService.RecalculateAppointmentTotalPriceAsync(
+            appointmentUuid,
+            cancellationToken);
 
         return new ClinicalMedicalServiceResponse
         {
@@ -77,6 +82,9 @@ public class ClinicalExaminationService(DBContext dbContext)
 
         dbContext.AppointmentMedicalServices.Update(appointmentMedicalService);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await hospitalPaymentService.RecalculateAppointmentTotalPriceAsync(
+            appointmentUuid,
+            cancellationToken);
 
         var medicalServiceName = await dbContext.MedicalServices
             .Where(m => m.Uuid == appointmentMedicalService.MedicalServiceUuid)

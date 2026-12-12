@@ -33,6 +33,11 @@ public sealed class HospitalWorkingsController(HospitalWorkingsService service) 
         Guid uuid,
         HospitalWorkingRequest request,
         CancellationToken cancellationToken) => await Service.UpdateBranchWorking(uuid, request, cancellationToken);
+    [HttpPut("{uuid:guid}/status")]
+    public async Task<IActionResult> UpdateBranchWorkingStatus(
+        Guid uuid,
+        HospitalWorkingStatusRequest request,
+        CancellationToken cancellationToken) => await Service.UpdateBranchWorkingStatus(uuid, request, cancellationToken);
     [HttpDelete("{uuid:guid}")]
     public async Task<IActionResult> DeleteBranchWorking(
         Guid uuid,

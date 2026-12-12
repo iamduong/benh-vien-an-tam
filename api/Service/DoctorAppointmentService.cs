@@ -5,7 +5,9 @@ using api.Model.Enum;
 
 namespace api.Service;
 
-public class DoctorAppointmentService(DBContext dbContext)
+public class DoctorAppointmentService(
+    DBContext dbContext,
+    HospitalPaymentService hospitalPaymentService)
 {
     public async Task<List<ClinicalAppointmentResponse>> GetAppointmentsAsync(
         Guid doctorUuid,
@@ -257,6 +259,10 @@ public class DoctorAppointmentService(DBContext dbContext)
             {
                 return "Tất cả dịch vụ chỉ định phải ở trạng thái hoàn thành và có đầy đủ kết quả.";
             }
+
+            await hospitalPaymentService.RecalculateAppointmentTotalPriceAsync(
+                appointment.Uuid,
+                cancellationToken);
         }
 
         appointment.Status = status;

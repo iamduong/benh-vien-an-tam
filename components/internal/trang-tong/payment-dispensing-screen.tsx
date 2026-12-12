@@ -38,10 +38,9 @@ const statusLabels: Record<string, string> = {
 type PaymentFilters = {
   search: string;
   room: string;
-  status: string;
   paymentStatus: "all" | "paid" | "unpaid";
 };
-const emptyFilters: PaymentFilters = { search: "", room: "", status: "", paymentStatus: "all" };
+const emptyFilters: PaymentFilters = { search: "", room: "", paymentStatus: "all" };
 
 export function PaymentDispensingScreen() {
   const { error: showError } = useToast();
@@ -62,7 +61,6 @@ export function PaymentDispensingScreen() {
       const response = await hospitalPaymentService.getAppointments(hospital.data.uuid, {
         search: activeFilters.search.trim() || undefined,
         room: activeFilters.room.trim() || undefined,
-        status: activeFilters.status || undefined,
         isPaid: activeFilters.paymentStatus === "all" ? undefined : activeFilters.paymentStatus === "paid",
       });
       setItems(response.data.data);
@@ -109,7 +107,7 @@ export function PaymentDispensingScreen() {
         <MetricCard label="Có BHYT" value={String(insuredCount)} detail="Có thông tin quyền lợi BHYT" icon={<ShieldCheck className="size-5" />} tone="cyan" />
       </MetricGrid>
 
-      <PortalSection title="Bộ lọc" description="Tìm theo tên bệnh nhân, mã BHYT, phòng khám hoặc trạng thái.">
+      <PortalSection title="Bộ lọc" description="Tìm theo tên bệnh nhân, mã BHYT hoặc phòng khám. Danh sách chỉ gồm các ca đã hoàn thành.">
         <form className="flex flex-col gap-3 bg-[#fbfdfe] p-4 lg:flex-row lg:items-center" onSubmit={(event) => {
           event.preventDefault();
           setFilters(draftFilters);
@@ -122,10 +120,6 @@ export function PaymentDispensingScreen() {
           <select value={draftFilters.room} onChange={(event) => setDraftFilters({ ...draftFilters, room: event.target.value })} className="h-10 rounded-md border bg-white px-3 text-sm">
             <option value="">Tất cả phòng khám</option>
             {rooms.map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-          <select value={draftFilters.status} onChange={(event) => setDraftFilters({ ...draftFilters, status: event.target.value })} className="h-10 rounded-md border bg-white px-3 text-sm">
-            <option value="">Tất cả trạng thái</option>
-            {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           <select value={draftFilters.paymentStatus} onChange={(event) => setDraftFilters({ ...draftFilters, paymentStatus: event.target.value as PaymentFilters["paymentStatus"] })} className="h-10 rounded-md border bg-white px-3 text-sm">
             <option value="all">Tất cả thanh toán</option>

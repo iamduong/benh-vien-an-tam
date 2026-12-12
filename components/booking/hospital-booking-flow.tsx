@@ -337,15 +337,19 @@ function SelectedTargetBookingFlow({ type }: { type: BookingType }) {
         patientName: patientName.trim(),
         gender: gender,
         note: note.trim(),
-        medicalCode: medicalCode.trim(),
+         medicalCode: medicalCode.trim(),
         appointmentAt: toAppointmentIso(date, time),
         accountUuid: currentSession.account.uuid,
         hospitalUuid: selectedHospital.uuid,
       };
-      await appointmentService.create(type === "doctor" ? { ...common, type, doctorUuid: selectedTarget.uuid }
-        : type === "medical-service" ? { ...common, type, medicalServiceUuid: selectedTarget.uuid }
-          : { ...common, type });
-      success("Đặt lịch thành công", "Yêu cầu đặt lịch khám đã được gửi.");
+       const response = await appointmentService.create(type === "doctor" ? { ...common, type, doctorUuid: selectedTarget.uuid }
+         : type === "medical-service" ? { ...common, type, medicalServiceUuid: selectedTarget.uuid }
+           : { ...common, type });
+       if (response.data.payment?.endpoint) {
+         router.push(`/cong-thanh-toan/dat-coc?lich-hen=${encodeURIComponent(response.data.uuid)}`);
+         return;
+       }
+       success("Đặt lịch thành công", "Yêu cầu đặt lịch khám đã được gửi.");
       router.replace("/tai-khoan/lich-hen");
     } catch (error) {
       if (
@@ -822,7 +826,12 @@ function BookingForm({
                         disabled={disabled}
                         onClick={() => onTimeChange(slot.time)}
                       >
-                        {slot.time}
+                        <span>{slot.time}</span>
+                        {slot.capacity ? (
+                          <span className="text-[0.68rem] font-normal opacity-80">
+                            {slot.registeredCount ?? 0}/{slot.capacity}
+                          </span>
+                        ) : null}
                       </Button>
                     );
                   })}
@@ -908,8 +917,7 @@ function AppointmentReview({
         <ReviewField label="Thời gian khám" value={formatAppointmentDateTime(appointmentAt)} />
         <ReviewField label="Người khám" value={patientName} />
         <ReviewField label="Giới tính" value={gender} />
-        <ReviewField label="Mã y tế" value={medicalCode} />
-        <ReviewField label="Trạng thái sau khi tạo" value="Chờ duyệt" />
+         <ReviewField label="Mã bảo hiểm" value={medicalCode.trim() || "Không áp dụng mã BHYT"} />
         <div className="sm:col-span-2">
           <ReviewField label="Địa chỉ" value={hospital.address} />
         </div>

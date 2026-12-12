@@ -66,7 +66,6 @@ export function AppointmentPrescriptionSection({
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="grid gap-1 text-sm">
             <p><span className="text-muted-foreground">Số loại thuốc:</span> <strong>{displayState.data.numberOfItems}</strong></p>
-            <p><span className="text-muted-foreground">Tổng tiền:</span> <strong>{formatPrice(displayState.data.totalAmount ?? 0)}</strong></p>
           </div>
           <Link
             href={`/tai-khoan/don-thuoc/${displayState.data.prescription.uuid}`}
@@ -76,6 +75,15 @@ export function AppointmentPrescriptionSection({
           </Link>
         </div>
       ) : null}
+      {displayState.status === "success" ? (
+        <div className="mt-4 flex justify-end border-t pt-4 text-sm font-semibold">
+          Tổng tiền: {formatPrescriptionTotal(displayState.data?.totalAmount ?? 0)}
+        </div>
+      ) : null}
     </section>
   );
+}
+
+function formatPrescriptionTotal(amount: number) {
+  return amount === 0 ? "0 ₫" : formatPrice(amount);
 }

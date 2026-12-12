@@ -105,7 +105,9 @@ export class AppointmentService {
 
   async create(request: CreateAppointmentRequest) {
     try {
-      const response = await httpClient.post<ApiResponse<Appointment>>(
+      const response = await httpClient.post<ApiResponse<Appointment & {
+        payment?: { endpoint: string; amount: number; uuid: string };
+      }>>(
         "/appointments/hospitals",
         request,
       );

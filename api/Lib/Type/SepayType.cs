@@ -28,6 +28,7 @@ public static class SepayType
         public int Amount { get; set; }
         public string Content { get; set; } = string.Empty;
         public string PayUrl { get; set; } = string.Empty;
+        public string? ReturnUrl { get; set; }
     }
 
     public class IPNResponse

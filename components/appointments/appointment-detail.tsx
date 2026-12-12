@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Bot, CalendarPlus, ExternalLink, LoaderCircle, Pencil } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
@@ -118,7 +119,10 @@ function DetailContent({
   accountUuid: string;
   onUpdate: (item: AppointmentPresentation) => void;
 }) {
+  const { error: showError } = useToast();
+  const router = useRouter();
   const [currentTime, setCurrentTime] = useState(() => Date.now());
+  const [paymentLoading, setPaymentLoading] = useState(false);
   const [insuranceState, setInsuranceState] = useState<InsuranceState>({ status: "idle" });
   const appointment = item.appointment;
   const canChange = canChangeAppointment(item, currentTime);
@@ -128,7 +132,7 @@ function DetailContent({
     rebook: appointment.uuid,
     patientName: appointment.patientName,
     gender: appointment.gender,
-    medicalCode: appointment.medicalCode,
+    medicalCode: getInsuranceCardCode(appointment.medicalCode),
   });
   const rebookHref = `/dat-lich/co-so-y-te?${rebookParams.toString()}`;
 
@@ -203,15 +207,33 @@ function DetailContent({
           <DetailField label="Ngày sinh" value={appointment.patientBirthdate ? formatDate(appointment.patientBirthdate) : "Chưa cập nhật"} />
            <InsuranceField state={insuranceState} code={getInsuranceCardCode(appointment.medicalCode)} />
           <DetailField label="Ghi chú" value={displayText(appointment.note)} />
-          <DetailField label="Trạng thái" value={getStatusLabel(appointment.status)} />
           <DetailField label="Thời gian khám" value={formatAppointmentDateTime(appointment.appointmentAt)} />
-          <DetailField label="Ngày tạo" value={formatAppointmentDateTime(appointment.createdAt)} />
-           <DetailField label="Cập nhật lần cuối" value={formatAppointmentDateTime(appointment.updatedAt)} />
-           <DetailField label="Tổng tiền" value={formatPrice(appointment.totalPrice)} />
-           <DetailField label="Đã trả trước" value={formatPaidAmount(appointment.paidAmount)} />
-           <DetailField label="Còn phải trả" value={formatPrice(Math.max(appointment.totalPrice - appointment.paidAmount, 0))} />
-           <DetailField label="Thanh toán" value={appointment.isPaid ? "Đã thanh toán" : "Chưa thanh toán đủ"} />
-        </DetailSection>
+          <DetailField label="Đã trả trước" value={formatPaidAmount(appointment.paidAmount)} />
+         </DetailSection>
+         {appointment.status === AppointmentStatus.Pending && appointment.paidAmount < 150_000 ? (
+           <section className="rounded-xl border border-amber-200 bg-amber-50 p-5">
+             <p className="text-sm font-semibold text-amber-900">Lịch hẹn chưa được xác nhận</p>
+             <p className="mt-1 text-sm text-amber-800">Vui lòng thanh toán khoản đặt cọc 150.000 ₫ để xác nhận lịch hẹn.</p>
+             <Button
+               type="button"
+               className="mt-4"
+               disabled={paymentLoading}
+               onClick={async () => {
+                 setPaymentLoading(true);
+                 try {
+                   router.push(`/cong-thanh-toan/dat-coc?lich-hen=${encodeURIComponent(appointment.uuid)}`);
+                 } catch (error) {
+                   showError("Không thể tạo liên kết thanh toán", getActionError(error));
+                 } finally {
+                   setPaymentLoading(false);
+                 }
+               }}
+             >
+               {paymentLoading ? <LoaderCircle className="animate-spin" /> : null}
+               Thanh toán đặt cọc 150.000 ₫
+             </Button>
+           </section>
+         ) : null}
 
         <DetailSection title="Thông tin khám">
           <DetailField label="Bệnh viện" value={item.hospitalName} />
@@ -315,7 +337,7 @@ function AppointmentActions({
   }
 
   async function updateAppointment() {
-    if (!patientName.trim() || !isValidPhone(patientPhone) || !patientBirthdate || !medicalCode.trim() || !date || !time || actionLock.current) return;
+    if (!patientName.trim() || !isValidPhone(patientPhone) || !patientBirthdate || !date || !time || actionLock.current) return;
     actionLock.current = true;
     setIsSubmitting(true);
     try {
@@ -373,7 +395,7 @@ function AppointmentActions({
       {canCancel ? <Button type="button" variant="destructive" className="w-full sm:w-auto" onClick={() => setCancelOpen(true)}>Hủy lịch</Button> : null}
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Cập nhật lịch hẹn</DialogTitle>
             <DialogDescription>Bạn có thể sửa thông tin khi phiếu đặt lịch vẫn đang chờ xác nhận.</DialogDescription>
@@ -417,7 +439,7 @@ function AppointmentActions({
           </div>
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" disabled={isSubmitting} />}>Hủy</DialogClose>
-            <Button type="button" disabled={!patientName.trim() || !isValidPhone(patientPhone) || !patientBirthdate || !medicalCode.trim() || !time || isSubmitting} onClick={updateAppointment}>
+            <Button type="button" disabled={!patientName.trim() || !isValidPhone(patientPhone) || !patientBirthdate || !time || isSubmitting} onClick={updateAppointment}>
               {isSubmitting ? <><LoaderCircle aria-hidden="true" className="animate-spin" />Đang lưu...</> : "Lưu thay đổi"}
             </Button>
           </DialogFooter>
@@ -485,6 +507,9 @@ function MedicalServicesSection({ item }: { item: AppointmentPresentation }) {
       ) : (
         <p className="mt-4 text-sm text-muted-foreground">Chưa có dịch vụ khám được ghi nhận.</p>
       )}
+      <div className="mt-4 flex justify-end border-t pt-4 text-sm font-semibold">
+        Tổng tiền: {formatTotalPrice(item.appointment.totalPrice)}
+      </div>
     </section>
   );
 }
@@ -515,7 +540,7 @@ function InsuranceField({ code, state }: { code: string; state: InsuranceState }
     );
   }
   if (state.status === "error" && state.code === code) {
-    return <DetailField label="Mã bảo hiểm y tế" value={`${code} (${state.message})`} />;
+    return <DetailField label="Mã bảo hiểm y tế" value={state.message || "Mã bảo hiểm không đúng cấu trúc."} />;
   }
   return <DetailField label="Mã bảo hiểm y tế" value={`${code} (Đang tra cứu thông tin...)`} />;
 }
@@ -536,14 +561,8 @@ function formatPaidAmount(amount: number) {
   return `${new Intl.NumberFormat("vi-VN").format(amount)} ₫`;
 }
 
-function getStatusLabel(status: AppointmentStatus) {
-  if (status === AppointmentStatus.Pending) return "Chờ duyệt";
-  if (status === AppointmentStatus.Approved) return "Đã duyệt";
-  if (status === AppointmentStatus.Unconfirmed) return "Không xác nhận";
-  if (status === AppointmentStatus.CheckedIn) return "Đã check-in";
-  if (status === AppointmentStatus.InProgress) return "Đang khám bệnh";
-  if (status === AppointmentStatus.Done) return "Đã hoàn thành";
-  return "Đã hủy";
+function formatTotalPrice(amount: number) {
+  return amount === 0 ? "0 ₫" : formatPrice(amount);
 }
 
 function toVietnamDate(value: Date) {

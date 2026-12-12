@@ -97,7 +97,7 @@ export function DoctorCard({
 }) {
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md">
-      <div className="relative aspect-video bg-muted">
+      <div className="relative h-64 overflow-hidden bg-muted sm:h-72">
         {/* <Image
             src={doctor.avatar}
             alt={`Hình minh họa ${doctor.name}`}
@@ -106,7 +106,7 @@ export function DoctorCard({
             className="object-cover"
           /> */}
 
-        <img src={doctor.avatar || "https://t4.ftcdn.net/jpg/07/07/89/33/360_F_707893394_5DEhlBjWOmse1nyu0rC9T7ZRvsAFDkYC.jpg"} alt={`Hình minh họa ${doctor.name}`} className="object-cover w-full h-full" />
+        <img src={doctor.avatar || "https://t4.ftcdn.net/jpg/07/07/89/33/360_F_707893394_5DEhlBjWOmse1nyu0rC9T7ZRvsAFDkYC.jpg"} alt={`Hình minh họa ${doctor.name}`} className="block size-full object-cover" />
       </div>
       <div className="flex flex-1 flex-col p-5">
         <p className="text-xs font-semibold uppercase tracking-wide text-primary">

@@ -21,6 +21,9 @@ export type AvailabilitySlot = {
   appointmentAt: string;
   time: string;
   isAvailable: boolean;
+  registeredCount?: number;
+  capacity?: number;
+  remainingCount?: number;
 };
 
 export type Availability = {

@@ -2,6 +2,7 @@ using api.Contract;
 using api.Contract.Hospital;
 using api.Lib;
 using api.Lib.Type;
+using api.Model;
 using api.Model.Enum;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -132,6 +133,60 @@ public sealed class PaymentService(DBContext dbContext, Sepay sepay)
         });
     }
 
+    public async Task<IActionResult> CreateDepositEndpoint(
+        Guid appointmentUuid,
+        CancellationToken cancellationToken)
+    {
+        const int depositAmount = 150_000;
+        var appointment = await dbContext.Appointments.AsNoTracking().SingleOrDefaultAsync(
+            item => item.Uuid == appointmentUuid && item.DeletedAt == null,
+            cancellationToken);
+        if (appointment is null)
+            return new NotFoundObjectResult(new { message = "Không tìm thấy lịch hẹn." });
+        if (appointment.PaidAmount >= depositAmount || appointment.IsPaid)
+            return new ConflictObjectResult(new { message = "Lịch hẹn này đã thanh toán đủ tiền đặt cọc." });
+
+        var transaction = await dbContext.PaymentTransactions.FirstOrDefaultAsync(item =>
+            item.AppointmentUuid == appointmentUuid &&
+            item.Status == PaymentTransactionStatus.Pending &&
+            (item.Purpose == PaymentTransactionPurpose.Deposit ||
+             (item.Purpose == PaymentTransactionPurpose.Service && item.Amount == depositAmount)),
+            cancellationToken);
+        if (transaction is null)
+        {
+            transaction = new PaymentTransaction
+            {
+                Uuid = Guid.NewGuid(),
+                AppointmentUuid = appointmentUuid,
+                Purpose = PaymentTransactionPurpose.Deposit,
+                Method = PaymentMethod.Transfer,
+                Status = PaymentTransactionStatus.Pending,
+                Amount = depositAmount,
+                Code = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(),
+                CreatedAt = DateTime.UtcNow,
+            };
+            dbContext.PaymentTransactions.Add(transaction);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        else if (transaction.Purpose != PaymentTransactionPurpose.Deposit)
+        {
+            transaction.Purpose = PaymentTransactionPurpose.Deposit;
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        var endpoint = sepay.CreateEndpoint(transaction.Uuid, transaction.Code, transaction.Amount);
+        return new OkObjectResult(new
+        {
+            message = "Đã tạo liên kết đặt cọc.",
+            data = new
+            {
+                endpoint = endpoint.Endpoint,
+                amount = transaction.Amount,
+                uuid = transaction.Uuid,
+            },
+        });
+    }
+
     public async Task<IActionResult> CheckEndpoint(
         SepayType.CheckEndpoint param,
         CancellationToken cancellationToken)
@@ -172,7 +227,10 @@ public sealed class PaymentService(DBContext dbContext, Sepay sepay)
             Type = transaction.AppointmentUuid.HasValue ? "appointment" : "prescription",
             Amount = param.Amount,
             Content = param.OrderInfo,
-            PayUrl = payUrl
+            PayUrl = payUrl,
+            ReturnUrl = transaction.AppointmentUuid.HasValue
+                ? $"/tai-khoan/lich-hen/{transaction.AppointmentUuid.Value}"
+                : null,
         };
 
         return ApiResponse<SepayType.ResultEndpoint>.RequestSuccess(

@@ -58,10 +58,13 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
                 {
                     Uuid = hospitalWorking.Uuid,
                     WorkingUuid = timeWorking.Uuid,
+                    CreatedAt = hospitalWorking.CreatedAt,
                     DayOfWeek = timeWorking.DayOfWeek,
                     StartTime = timeWorking.StartTime,
                     EndTime = timeWorking.EndTime,
-                    Status = timeWorking.Status,
+                    BookingCapacity = hospitalWorking.BookingCapacity,
+                    IsActive = hospitalWorking.IsActive,
+                    Status = hospitalWorking.IsActive ? timeWorking.Status : BaseStatus.InActive,
                 })
             .OrderBy(item => item.DayOfWeek)
             .ThenBy(item => item.StartTime)
@@ -74,6 +77,27 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
         });
     }
 
+    public async Task<IActionResult> UpdateBranchWorkingStatus(
+        Guid uuid,
+        HospitalWorkingStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var hospitalUuid = await GetCurrentHospitalUuidAsync(cancellationToken);
+        if (hospitalUuid is null)
+            return Unauthorized(new { message = "Tài khoản chưa được gán chi nhánh." });
+        if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Update, cancellationToken, "gio-lam-viec-benh-vien")) return Forbid();
+
+        var assignment = await dbContext.HospitalWorkings.FirstOrDefaultAsync(
+            item => item.Uuid == uuid && item.HospitalUuid == hospitalUuid.Value,
+            cancellationToken);
+        if (assignment is null)
+            return NotFound(new { message = "Không tìm thấy khung giờ của chi nhánh." });
+
+        assignment.IsActive = request.IsActive;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { message = "Cập nhật trạng thái khung giờ thành công.", data = new { assignment.Uuid, assignment.IsActive } });
+    }
+
     public async Task<IActionResult> AddBranchWorking(
         HospitalWorkingRequest request,
         CancellationToken cancellationToken)
@@ -84,6 +108,8 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
         if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Create, cancellationToken, "gio-lam-viec-benh-vien")) return Forbid();
         if (request.WorkingUuid == Guid.Empty)
             return BadRequest(new { message = "Khung giờ làm việc không hợp lệ." });
+        if (request.BookingCapacity < 1)
+            return BadRequest(new { message = "Sức chứa phải lớn hơn 0." });
 
         var working = await GetAvailableWorkingAsync(request.WorkingUuid, cancellationToken);
         if (working is null)
@@ -97,6 +123,8 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
             Uuid = Guid.NewGuid(),
             HospitalUuid = hospitalUuid.Value,
             WorkingUuid = working.Uuid,
+            CreatedAt = DateTime.UtcNow,
+            BookingCapacity = request.BookingCapacity,
         };
         dbContext.HospitalWorkings.Add(assignment);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -121,6 +149,8 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
         if (!await dbContext.HasBranchPermission(User, hospitalUuid, PermissionAction.Update, cancellationToken, "gio-lam-viec-benh-vien")) return Forbid();
         if (request.WorkingUuid == Guid.Empty)
             return BadRequest(new { message = "Khung giờ làm việc không hợp lệ." });
+        if (request.BookingCapacity < 1)
+            return BadRequest(new { message = "Sức chứa phải lớn hơn 0." });
 
         var assignment = await dbContext.HospitalWorkings.FirstOrDefaultAsync(
             item => item.Uuid == uuid && item.HospitalUuid == hospitalUuid.Value,
@@ -136,6 +166,7 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
             return Conflict(new { message = "Ngày và khung giờ này đã được cấu hình hoặc bị trùng với lịch hiện có." });
 
         assignment.WorkingUuid = working.Uuid;
+        assignment.BookingCapacity = request.BookingCapacity;
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return Ok(new
@@ -224,9 +255,12 @@ public sealed class HospitalWorkingsService(DBContext dbContext) : ControllerBas
         {
             Uuid = assignment.Uuid,
             WorkingUuid = working.Uuid,
+            CreatedAt = assignment.CreatedAt,
             DayOfWeek = working.DayOfWeek,
             StartTime = working.StartTime,
             EndTime = working.EndTime,
-            Status = working.Status,
+            BookingCapacity = assignment.BookingCapacity,
+            IsActive = assignment.IsActive,
+            Status = assignment.IsActive ? working.Status : BaseStatus.InActive,
         };
 }

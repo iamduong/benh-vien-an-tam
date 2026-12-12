@@ -12,7 +12,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 function readParam(params: SearchParams, key: string) {
   const value = params[key];
-  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }
 
 export default async function PaymentPage({
