@@ -33,7 +33,13 @@ const requiredQueryKeys: Array<keyof PaymentEndpointQuery> = [
   "signature",
 ];
 
-export function PaymentGateway({ query }: { query: PaymentEndpointQuery }) {
+export function PaymentGateway({
+  query,
+  mode = "payment",
+}: {
+  query: PaymentEndpointQuery;
+  mode?: "payment" | "deposit";
+}) {
   const hasMissingParam = requiredQueryKeys.some((key) => !query[key]);
   const [state, setState] = useState<PaymentState>(() =>
     hasMissingParam
@@ -93,7 +99,7 @@ export function PaymentGateway({ query }: { query: PaymentEndpointQuery }) {
             <ErrorState message={state.message} />
           ) : null}
           {state.status === "ready" ? (
-            <PaymentContent payment={state.payment} returnUrl={query.returnUrl} />
+            <PaymentContent payment={state.payment} returnUrl={query.returnUrl} mode={mode} />
           ) : null}
         </div>
       </div>
@@ -141,9 +147,11 @@ function ErrorState({ message }: { message: string }) {
 function PaymentContent({
   payment,
   returnUrl,
+  mode,
 }: {
   payment: ResultEndpoint;
   returnUrl?: string;
+  mode: "payment" | "deposit";
 }) {
   const router = useRouter();
   const [paymentStatus, setPaymentStatus] = useState<"Pending" | "Paid" | "Failed">("Pending");
@@ -157,9 +165,11 @@ function PaymentContent({
         const status = await paymentService.getStatus(payment.orderUuid, controller.signal);
         if (status.status === "Paid" && !redirected) {
           redirected = true;
-          const destination = getSafeReturnUrl(returnUrl ?? document.referrer);
+           const destination = getSafeReturnUrl(
+             returnUrl ?? payment.returnUrl ?? document.referrer,
+           );
           router.push(
-            `/thanh-toan/success?returnUrl=${encodeURIComponent(destination)}`,
+             `/cong-thanh-toan/thanh-cong?returnUrl=${encodeURIComponent(destination)}`,
           );
           return;
         }
@@ -175,7 +185,7 @@ function PaymentContent({
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [payment.orderUuid, returnUrl, router]);
+  }, [payment.orderUuid, payment.returnUrl, returnUrl, router]);
 
   return (
     <section aria-labelledby="payment-title">
@@ -190,7 +200,7 @@ function PaymentContent({
                 Thông tin giao dịch
               </p>
               <h2 id="payment-title" className="mt-0.5 font-semibold">
-                {paymentTypeLabel(payment.type)}
+                {mode === "deposit" ? "Đặt cọc lịch khám" : paymentTypeLabel(payment.type)}
               </h2>
             </div>
           </div>

@@ -31,12 +31,9 @@ export default function PaymentSuccessPage() {
     <main className="flex min-h-dvh items-center justify-center bg-[#f6fbfe] px-6">
       <section className="w-full max-w-md rounded-2xl border bg-white p-8 text-center shadow-sm">
         <CheckCircle2 className="mx-auto size-16 text-emerald-600" />
-        <h1 className="mt-5 text-2xl font-bold text-[#173b57]">
-          Thanh toán thành công
-        </h1>
+        <h1 className="mt-5 text-2xl font-bold text-[#173b57]">Thanh toán thành công</h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          Giao dịch đã được ghi nhận. Bạn sẽ được chuyển về trang thanh toán
-          sau {seconds} giây.
+          Giao dịch đã được ghi nhận. Bạn sẽ được chuyển về lịch hẹn sau {seconds} giây.
         </p>
         <LoaderCircle className="mx-auto mt-6 size-5 animate-spin text-primary" />
       </section>
@@ -46,7 +43,6 @@ export default function PaymentSuccessPage() {
 
 function getSafeReturnUrl(value: string | null) {
   if (!value) return "/";
-
   try {
     const destination = new URL(value, window.location.origin);
     return destination.origin === window.location.origin

@@ -11,8 +11,7 @@ export function SiteChrome({ children }: { children: ReactNode }) {
 
   if (
     pathname.startsWith("/noi-bo") ||
-    pathname.startsWith("/gateway") ||
-    pathname.startsWith("/thanh-toan")
+     pathname.startsWith("/cong-thanh-toan")
   ) {
     return children;
   }

@@ -146,6 +146,12 @@ public class DBContext : DbContext
         ConfigureOneToMany<DoctorSchedule, DoctorProfile>(modelBuilder, nameof(DoctorSchedule.DoctorUuid));
         ConfigureOneToMany<HospitalWorking, Hospital>(modelBuilder, nameof(HospitalWorking.HospitalUuid));
         ConfigureOneToMany<HospitalWorking, TimeWorking>(modelBuilder, nameof(HospitalWorking.WorkingUuid));
+        modelBuilder.Entity<HospitalWorking>()
+            .Property(item => item.BookingCapacity)
+            .HasDefaultValue(10);
+        modelBuilder.Entity<HospitalWorking>()
+            .Property(item => item.IsActive)
+            .HasDefaultValue(true);
         
         // Running seed
         modelBuilder.Entity<Permission>().HasData(PermissionSeed.Permissions);

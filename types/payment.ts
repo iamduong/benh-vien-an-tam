@@ -14,6 +14,7 @@ export type ResultEndpoint = {
   amount: number;
   content: string;
   payUrl: string;
+  returnUrl?: string | null;
 };
 
 export type PaymentApiErrorResponse = {

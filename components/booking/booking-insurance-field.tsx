@@ -14,7 +14,8 @@ import {
 } from "@/lib/services/insurance/InsuranceService";
 
 export function getInsuranceCardCode(value: string) {
-  return value.trim().split("|")[0] ?? "";
+  const code = value.trim().split("|")[0] ?? "";
+  return code === "Đặt không bảo hiểm" ? "" : code;
 }
 
 export function BookingInsuranceField({

@@ -1,7 +1,7 @@
 "use client";
 
 import { isAxiosError } from "axios";
-import { CalendarClock, Pencil, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, Pencil, Plus } from "lucide-react";
 import { Switch } from "@base-ui/react/switch";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -9,6 +9,7 @@ import { INTERNAL_PAGE_SIZE, PortalPageHeader, PortalSection, PortalTable, Statu
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
 import { useToast } from "@/components/toast/toast-context";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { doctorScheduleService, type DoctorScheduleEntry } from "@/lib/services/doctor/DoctorScheduleService";
@@ -28,6 +29,9 @@ const dayNames = [
 const dateTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short",
   timeStyle: "short",
+});
+const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
+  dateStyle: "short",
 });
 
 type TimeWorkingFilters = {
@@ -342,6 +346,9 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [selectedWorkingUuid, setSelectedWorkingUuid] = useState("");
+  const [bookingCapacity, setBookingCapacity] = useState("10");
+  const [editingWorkingUuid, setEditingWorkingUuid] = useState("");
+  const [editingCapacity, setEditingCapacity] = useState("10");
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -365,9 +372,14 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
 
   async function addWorking() {
     if (!selectedWorkingUuid || saving) return;
+    const capacity = Number(bookingCapacity);
+    if (!Number.isInteger(capacity) || capacity < 1) {
+      setError("Số lượng lịch tối đa phải là số nguyên lớn hơn 0.");
+      return;
+    }
     setSaving(true);
     try {
-      await hospitalWorkingService.add(selectedWorkingUuid);
+      await hospitalWorkingService.add(selectedWorkingUuid, capacity);
       await load();
     } catch (requestError) {
       setError(getWorkingError(requestError, "Không thể thêm giờ làm việc."));
@@ -376,14 +388,33 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
     }
   }
 
-  async function removeWorking(uuid: string) {
-    if (saving || !window.confirm("Xóa khung giờ này khỏi lịch bệnh viện?")) return;
+  async function updateWorking(uuid: string) {
+    const item = data?.assignedWorkings.find((working) => working.uuid === uuid);
+    const capacity = Number(editingCapacity);
+    if (!item || !Number.isInteger(capacity) || capacity < 1) {
+      setError("Số lượng lịch tối đa phải là số nguyên lớn hơn 0.");
+      return;
+    }
     setSaving(true);
     try {
-      await hospitalWorkingService.delete(uuid);
+      await hospitalWorkingService.update(uuid, item.workingUuid, capacity);
+      setEditingWorkingUuid("");
       await load();
     } catch (requestError) {
-      setError(getWorkingError(requestError, "Không thể xóa giờ làm việc."));
+      setError(getWorkingError(requestError, "Không thể cập nhật số lượng lịch tối đa."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function updateStatus(uuid: string, isActive: boolean) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await hospitalWorkingService.updateStatus(uuid, isActive);
+      await load();
+    } catch (requestError) {
+      setError(getWorkingError(requestError, "Không thể cập nhật trạng thái."));
     } finally {
       setSaving(false);
     }
@@ -399,10 +430,26 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
   const rows = filteredWorkings.slice((safeWorkingPage - 1) * workingPageSize, safeWorkingPage * workingPageSize).map((item) => [
     dayNames[item.dayOfWeek],
     `${item.startTime.slice(0, 5)} - ${item.endTime.slice(0, 5)}`,
-    <StatusPill key={`${item.uuid}-status`} tone="green">Đang áp dụng</StatusPill>,
-    <Button key={`${item.uuid}-delete`} type="button" size="sm" variant="destructive" disabled={saving} onClick={() => void removeWorking(item.uuid)}>
-      <Trash2 />Xóa
-    </Button>,
+    `${item.bookingCapacity} lượt`,
+    dateFormatter.format(new Date(item.createdAt)),
+    <Switch.Root
+      key={`${item.uuid}-status`}
+      aria-label={`Trạng thái ${dayNames[item.dayOfWeek]} ${item.startTime.slice(0, 5)}`}
+      checked={item.isActive}
+      disabled={saving}
+      onCheckedChange={(checked) => void updateStatus(item.uuid, checked)}
+      className="group inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-slate-300 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[checked]:bg-primary data-[disabled]:cursor-wait data-[disabled]:opacity-60"
+    >
+      <Switch.Thumb className="size-5 rounded-full bg-white shadow-sm transition-transform group-data-[checked]:translate-x-5" />
+    </Switch.Root>,
+    <div key={`${item.uuid}-actions`} className="flex justify-center gap-2">
+      <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => {
+        setEditingWorkingUuid(item.uuid);
+        setEditingCapacity(String(item.bookingCapacity));
+      }}>
+        <Pencil />Sửa
+      </Button>
+    </div>,
   ]);
 
   return (
@@ -417,6 +464,7 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
               <option key={item.uuid} value={item.uuid}>{dayNames[item.dayOfWeek]} · {item.startTime.slice(0, 5)} - {item.endTime.slice(0, 5)}</option>
             ))}
           </select>
+           <Input type="number" min={1} step={1} value={bookingCapacity} onChange={(event) => setBookingCapacity(event.target.value)} disabled={!data?.availableWorkings.length || saving} className="sm:w-40" placeholder="Số lượng lịch tối đa" aria-label="Số lượng lịch tối đa" />
           <Button type="button" disabled={!selectedWorkingUuid || !data?.availableWorkings.length || saving} onClick={() => void addWorking()}><Plus />Thêm khung giờ</Button>
         </div>
       </PortalSection>
@@ -426,7 +474,7 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
           setFilterDay(draftDay);
           setWorkingPage(1);
         }}>
-          <select aria-label="Lọc theo ngày trong tuần" value={draftDay} onChange={(event) => setDraftDay(event.currentTarget.value)} className="h-9 min-w-40 rounded-md border bg-white px-3 text-sm">
+           <select aria-label="Lọc theo ngày trong tuần" value={draftDay} onChange={(event) => setDraftDay(event.currentTarget.value)} className="h-10 min-w-40 rounded-md border bg-white px-3 text-sm">
             <option value="all">Tất cả ngày</option>
             {dayNames.map((name, index) => <option key={name} value={index}>{name}</option>)}
           </select>
@@ -437,9 +485,25 @@ export function HospitalWorkingScreen({ view = "booking-hours" }: { view?: "book
             setWorkingPage(1);
           }}>Đặt lại</Button>
         </form>
-        {rows.length ? <PortalTable caption="Giờ làm việc bệnh viện" columns={["Ngày", "Khung giờ", "Trạng thái", ""]} rows={rows} /> : <EmptyState message="Không có khung giờ phù hợp." />}
+         {rows.length ? <PortalTable caption="Giờ làm việc bệnh viện" columns={["Ngày", "Khung giờ", "Số lượng lịch tối đa", "Ngày áp dụng", "Trạng thái", "Hành động"]} rows={rows} /> : <EmptyState message="Không có khung giờ phù hợp." />}
         <PortalPagination page={safeWorkingPage} pageSize={workingPageSize} totalItems={filteredWorkings.length} onPageChange={setWorkingPage} onPageSizeChange={(value) => { setWorkingPageSize(value); setWorkingPage(1); }} alwaysVisible />
       </PortalSection>
+      <Dialog open={Boolean(editingWorkingUuid)} onOpenChange={(open) => { if (!open) setEditingWorkingUuid(""); }}>
+        <DialogContent>
+          <DialogHeader>
+           <DialogTitle>Sửa số lượng lịch tối đa</DialogTitle>
+            <DialogDescription>Cập nhật số lượt tối đa có thể nhận trong khung giờ này.</DialogDescription>
+          </DialogHeader>
+          <div className="mt-5 space-y-2">
+            <Label htmlFor="editing-booking-capacity">Số lượng lịch tối đa</Label>
+            <Input id="editing-booking-capacity" type="number" min={1} step={1} value={editingCapacity} onChange={(event) => setEditingCapacity(event.target.value)} disabled={saving} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => setEditingWorkingUuid("")}>Hủy</Button>
+            <Button type="button" disabled={saving} onClick={() => void updateWorking(editingWorkingUuid)}>Lưu thay đổi</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -5,7 +5,6 @@ import { Search, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { INTERNAL_PAGE_SIZE, PortalPageHeader, PortalPagination, PortalSection, StatusPill } from "@/components/internal/portal-ui";
-import { WeeklySchedule } from "@/components/internal/trang-tong/working-hours-screens";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/data-state";
 import { useToast } from "@/components/toast/toast-context";
 import { Button } from "@/components/ui/button";
@@ -279,21 +278,6 @@ export function DoctorShiftAssignmentScreen() {
                   })}
                 </div>
               ) : <EmptyState message="Bệnh viện chưa cấu hình khung giờ nhận lịch." />}
-            </PortalSection>
-
-            <PortalSection title={`Thời khóa biểu · ${selectedDoctor.name}`} description={`${selectedWorkings.length} ca đang được chọn`}>
-              {selectedWorkings.length ? (
-                <WeeklySchedule
-                  schedule={selectedWorkings.map((working) => ({
-                    uuid: working.workingUuid,
-                    dayOfWeek: working.dayOfWeek,
-                    startTime: working.startTime,
-                    endTime: working.endTime,
-                    doctorScheduleUuid: `assignment-preview-${working.workingUuid}`,
-                    roomName: state.rooms.find((room) => room.uuid === selections[working.workingUuid])?.name ?? "Chưa chọn phòng",
-                  }))}
-                />
-              ) : <EmptyState message="Bác sĩ chưa có ca làm việc. Chọn ca để vẽ thời khóa biểu." />}
               <div className="flex justify-end border-t bg-slate-50 p-4">
                 <Button type="button" disabled={saving || !selectedWorkings.length || hasUnavailableRoom} onClick={() => void saveSchedule()}>
                   <Send />{saving ? "Đang lưu..." : "Lưu thời khóa biểu"}

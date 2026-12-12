@@ -5,9 +5,12 @@ import type { BaseStatus } from "@/types/models";
 export type HospitalWorkingSlot = {
   uuid: string;
   workingUuid: string;
+  createdAt: string;
   dayOfWeek: number;
   startTime: string;
   endTime: string;
+  bookingCapacity: number;
+  isActive: boolean;
   status: BaseStatus;
 };
 
@@ -29,18 +32,26 @@ class HospitalWorkingService {
     return response.data;
   }
 
-  async add(workingUuid: string) {
+  async add(workingUuid: string, bookingCapacity: number) {
     const response = await httpClient.post<ApiResponse<HospitalWorkingSlot>>(
       "/hospital-workings",
-      { workingUuid },
+      { workingUuid, bookingCapacity },
     );
     return response.data;
   }
 
-  async update(uuid: string, workingUuid: string) {
+  async update(uuid: string, workingUuid: string, bookingCapacity: number) {
     const response = await httpClient.put<ApiResponse<HospitalWorkingSlot>>(
       `/hospital-workings/${encodeURIComponent(uuid)}`,
-      { workingUuid },
+      { workingUuid, bookingCapacity },
+    );
+    return response.data;
+  }
+
+  async updateStatus(uuid: string, isActive: boolean) {
+    const response = await httpClient.put<ApiResponse<{ uuid: string; isActive: boolean }>>(
+      `/hospital-workings/${encodeURIComponent(uuid)}/status`,
+      { isActive },
     );
     return response.data;
   }

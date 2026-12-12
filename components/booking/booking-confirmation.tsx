@@ -129,7 +129,7 @@ export function BookingConfirmation() {
               value={formatAppointmentDateTime(appointment.appointmentAt)}
             />
             <ConfirmationField label="Người khám" value={appointment.patientName} />
-            <ConfirmationField label="Mã y tế" value={appointment.medicalCode} />
+            <ConfirmationField label="Mã bảo hiểm" value={appointment.medicalCode} />
             <div className="sm:col-span-2">
               <ConfirmationField
                 label="Ghi chú"

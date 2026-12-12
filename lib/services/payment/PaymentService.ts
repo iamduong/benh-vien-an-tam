@@ -57,6 +57,7 @@ function normalizeResult(payload: RawResultEndpoint): ResultEndpoint {
     amount: payload.amount ?? 0,
     content: payload.content ?? "",
     payUrl: payload.payUrl ?? "",
+    returnUrl: payload.returnUrl ?? null,
   };
 
   if (

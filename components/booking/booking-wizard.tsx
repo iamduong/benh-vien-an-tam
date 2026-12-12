@@ -701,7 +701,12 @@ function ScheduleStep({
                     aria-checked={time === slot.time}
                     onClick={() => onTimeChange(slot.time)}
                   >
-                    {slot.time}
+                     <span>{slot.time}</span>
+                     {slot.capacity ? (
+                       <span className="text-[0.68rem] font-normal opacity-80">
+                         {slot.registeredCount ?? 0}/{slot.capacity}
+                       </span>
+                     ) : null}
                   </Button>
                 ))}
               </div>
@@ -861,7 +866,7 @@ function ReviewStep({
         <ReviewField label="Cơ sở" value={hospitalName} />
         <ReviewField label="Thời gian" value={formatAppointmentDateTime(appointmentAt)} />
         <ReviewField label="Người khám" value={`${patientName} · ${getGenderLabel(gender)}`} />
-        <ReviewField label="Mã y tế" value={medicalCode} />
+         <ReviewField label="Mã bảo hiểm" value={medicalCode.trim() || "Không áp dụng mã BHYT"} />
         <div className="sm:col-span-2">
           <ReviewField label="Ghi chú" value={note || "Không có"} />
         </div>

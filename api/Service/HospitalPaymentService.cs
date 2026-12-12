@@ -36,8 +36,8 @@ public sealed class HospitalPaymentService(
         if (appointment is null) return NotFound(new { message = "Không tìm thấy lịch hẹn." });
 
         var calculation = await CalculateServicePaymentAsync(appointment, cancellationToken);
-        if (await HasAppointmentTransactionAsync(appointmentUuid, cancellationToken))
-            return Conflict(new { message = "Lịch hẹn này đã có giao dịch thanh toán hoặc đang chờ xác nhận." });
+        if (calculation.Due <= 0)
+            return Conflict(new { message = "Lịch hẹn này đã được thanh toán đủ." });
 
         var transaction = CreateTransaction(
             appointmentUuid,
@@ -81,10 +81,9 @@ public sealed class HospitalPaymentService(
         var existingTransaction = await dbContext.PaymentTransactions
             .FirstOrDefaultAsync(item =>
                 item.AppointmentUuid == appointmentUuid &&
-                item.Status != PaymentTransactionStatus.Failed,
+                item.Purpose != PaymentTransactionPurpose.Deposit &&
+                item.Status == PaymentTransactionStatus.Pending,
                 cancellationToken);
-        if (existingTransaction?.Status == PaymentTransactionStatus.Paid)
-            return Conflict(new { message = "Lịch hẹn này đã được thanh toán." });
 
         if (existingTransaction is not null)
         {
@@ -295,7 +294,10 @@ public sealed class HospitalPaymentService(
             if (appointment is not null)
             {
                 appointment.PaidAmount += transaction.Amount;
-                appointment.IsPaid = true;
+                if (transaction.Purpose == PaymentTransactionPurpose.Deposit)
+                {
+                    appointment.Status = AppointmentStatus.Approved;
+                }
                 appointment.UpdatedAt = DateTime.UtcNow;
             }
         }
@@ -318,7 +320,8 @@ public sealed class HospitalPaymentService(
             .AsNoTracking()
             .Where(item => item.HospitalUuid == hospitalUuid && item.DeletedAt == null);
 
-        if (status.HasValue) query = query.Where(item => item.Status == status.Value);
+        // The dispensing/payment screen is only for appointments whose examination is complete.
+        query = query.Where(item => item.Status == AppointmentStatus.Done);
         var appointments = await query
             .OrderByDescending(item => item.AppointmentDate)
             .Take(500)
@@ -365,6 +368,22 @@ public sealed class HospitalPaymentService(
                 .ToList();
 
         return Ok(new { message = "Lấy danh sách thanh toán thành công.", data = result });
+    }
+
+    public async Task<int?> RecalculateAppointmentTotalPriceAsync(
+        Guid appointmentUuid,
+        CancellationToken cancellationToken)
+    {
+        var appointment = await dbContext.Appointments.FirstOrDefaultAsync(item =>
+            item.Uuid == appointmentUuid && item.DeletedAt == null,
+            cancellationToken);
+        if (appointment is null) return null;
+
+        var calculation = await CalculateServicePaymentAsync(appointment, cancellationToken);
+        appointment.TotalPrice = calculation.Services.Sum(item => item.PatientAmount);
+        appointment.UpdatedAt = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return appointment.TotalPrice;
     }
 
     public async Task<IActionResult> GetDetail(
@@ -531,6 +550,7 @@ public sealed class HospitalPaymentService(
     private async Task<bool> HasAppointmentTransactionAsync(Guid appointmentUuid, CancellationToken cancellationToken) =>
         await dbContext.PaymentTransactions.AnyAsync(item =>
             item.AppointmentUuid == appointmentUuid &&
+            item.Purpose != PaymentTransactionPurpose.Deposit &&
             item.Status != PaymentTransactionStatus.Failed,
             cancellationToken);
 
@@ -596,6 +616,9 @@ public sealed class HospitalPaymentService(
             Uuid = Guid.NewGuid(),
             AppointmentUuid = appointmentUuid,
             PrescriptionUuid = prescriptionUuid,
+            Purpose = prescriptionUuid.HasValue
+                ? PaymentTransactionPurpose.Prescription
+                : PaymentTransactionPurpose.Service,
             Method = method,
             Status = status,
             Amount = amount,
@@ -657,6 +680,7 @@ public sealed class HospitalPaymentService(
         CancellationToken cancellationToken) =>
         await dbContext.PaymentTransactions.AsNoTracking().AnyAsync(item =>
             item.AppointmentUuid == appointmentUuid &&
+            item.Purpose != PaymentTransactionPurpose.Deposit &&
             item.Status == PaymentTransactionStatus.Paid,
             cancellationToken);
 

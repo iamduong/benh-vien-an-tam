@@ -10,6 +10,7 @@ public sealed class PaymentTransaction
     public Guid? AppointmentUuid { get; set; }
     public Guid? PrescriptionUuid { get; set; }
     public PaymentMethod Method { get; set; }
+    public PaymentTransactionPurpose Purpose { get; set; } = PaymentTransactionPurpose.Service;
     public PaymentTransactionStatus Status { get; set; } = PaymentTransactionStatus.Pending;
     public int Amount { get; set; }
     public string Code { get; set; } = string.Empty;

@@ -7,13 +7,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -81,31 +74,24 @@ export function DiscoveryFilters({
       return (
         <div key={filter.key} className="space-y-2">
           <Label htmlFor={id}>{filter.label}</Label>
-          <Select
-            items={[
-              { value: allValue, label: filter.allLabel },
-              ...filter.options,
-            ]}
+          <select
+            id={id}
             value={values[filter.key] || allValue}
-            onValueChange={(value) =>
+            onChange={(event) =>
               setValues((current) => ({
                 ...current,
-                [filter.key]: value || allValue,
+                [filter.key]: event.target.value || allValue,
               }))
             }
+            className="h-10 w-full rounded-md border border-input px-3 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/20"
           >
-            <SelectTrigger id={id} className="h-10 w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={allValue}>{filter.allLabel}</SelectItem>
-              {filter.options.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            <option value={allValue}>{filter.allLabel}</option>
+            {filter.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
       );
     });

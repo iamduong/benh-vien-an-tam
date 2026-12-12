@@ -3,14 +3,19 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using api.Contract.Appointment;
 using api.Lib;
+using api.Lib.Type;
 using api.Model;
 using api.Model.Enum;
 
 namespace api.Service;
 
 [NonController]
-public sealed class AppointmentService(DBContext dbContext) : ControllerBase
+public sealed class AppointmentService(
+    DBContext dbContext,
+    Sepay sepay,
+    HospitalPaymentService hospitalPaymentService) : ControllerBase
 {
+    private const int BookingDepositAmount = 150_000;
     public async Task<IActionResult> GetBookingContext(CancellationToken cancellationToken)
     {
         var hospitals = await dbContext.Hospitals.AsNoTracking()
@@ -65,10 +70,10 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         if (doctorUuid.HasValue && !await IsBookableDoctor(hospitalUuid, doctorUuid.Value, cancellationToken))
             return UnprocessableEntity(new { code = "INVALID_DOCTOR", message = "Bác sĩ không làm việc tại cơ sở này." });
 
-        var hospitalWorkingUuids = await dbContext.HospitalWorkings.AsNoTracking()
-            .Where(item => item.HospitalUuid == hospitalUuid && item.WorkingUuid.HasValue)
-            .Select(item => item.WorkingUuid!.Value)
-            .ToArrayAsync(cancellationToken);
+        var hospitalWorkingCapacities = await dbContext.HospitalWorkings.AsNoTracking()
+            .Where(item => item.HospitalUuid == hospitalUuid && item.WorkingUuid.HasValue && item.IsActive)
+            .ToDictionaryAsync(item => item.WorkingUuid!.Value, item => item.BookingCapacity, cancellationToken);
+        var hospitalWorkingUuids = hospitalWorkingCapacities.Keys.ToArray();
 
         var dayOfWeek = (int)date.DayOfWeek;
         var workingQuery = dbContext.TimeWorkings.AsNoTracking()
@@ -81,8 +86,7 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         }
         var workings = await workingQuery.OrderBy(item => item.StartTime).ToListAsync(cancellationToken);
 
-        var blockingStatuses = new[] { AppointmentStatus.Pending, AppointmentStatus.Approved, AppointmentStatus.Done, AppointmentStatus.CheckedIn, AppointmentStatus.InProgress };
-        var capacity = await RoomAvailability.GetBookingCapacityAsync(dbContext, hospitalUuid, cancellationToken, hospital.NumberOfRoom);
+        var blockingStatuses = new[] { AppointmentStatus.Approved, AppointmentStatus.Done, AppointmentStatus.CheckedIn, AppointmentStatus.InProgress };
         var slots = new List<object>();
         foreach (var working in workings)
         {
@@ -93,15 +97,19 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
                 var patientConflict = await dbContext.Appointments.AsNoTracking().AnyAsync(item =>
                     item.DeletedAt == null && (item.PatientUuid == patientUuid || (doctorUuid.HasValue && item.DoctorUuid == doctorUuid)) && item.AppointmentDate == appointmentAt
                     && blockingStatuses.Contains(item.Status), cancellationToken);
-                var appointmentCount = await dbContext.Appointments.AsNoTracking().CountAsync(item =>
-                    item.DeletedAt == null && item.HospitalUuid == hospitalUuid && item.AppointmentDate == appointmentAt
-                    && blockingStatuses.Contains(item.Status), cancellationToken);
-                slots.Add(new
-                {
-                    appointmentAt,
-                    time = time.ToString("HH:mm"),
-                    isAvailable = appointmentAt > DateTime.UtcNow && !patientConflict && appointmentCount < capacity
-                });
+            var appointmentCount = await dbContext.Appointments.AsNoTracking().CountAsync(item =>
+                item.DeletedAt == null && item.HospitalUuid == hospitalUuid && item.AppointmentDate == appointmentAt
+                && blockingStatuses.Contains(item.Status), cancellationToken);
+            var bookingCapacity = hospitalWorkingCapacities[working.Uuid];
+            slots.Add(new
+            {
+                appointmentAt,
+                time = time.ToString("HH:mm"),
+                registeredCount = appointmentCount,
+                capacity = bookingCapacity,
+                remainingCount = Math.Max(bookingCapacity - appointmentCount, 0),
+                isAvailable = appointmentAt > DateTime.UtcNow && !patientConflict && appointmentCount < bookingCapacity
+            });
             }
         }
 
@@ -150,21 +158,24 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         if (request.MedicalServiceUuid.HasValue && requestedService is null)
             return UnprocessableEntity(new { code = "INVALID_MEDICAL_SERVICE", message = "Cơ sở này không cung cấp dịch vụ đã chọn." });
 
-        var blockingStatuses = new[] { AppointmentStatus.Pending, AppointmentStatus.Approved, AppointmentStatus.Done, AppointmentStatus.CheckedIn, AppointmentStatus.InProgress };
+        var blockingStatuses = new[] { AppointmentStatus.Approved, AppointmentStatus.Done, AppointmentStatus.CheckedIn, AppointmentStatus.InProgress };
+        var localAppointment = TimeZoneInfo.ConvertTimeFromUtc(appointmentAtUtc, GetVietnamTimeZone());
+        var timeSlot = await FindBookingSlot(hospital.Uuid, request.DoctorUuid, localAppointment, cancellationToken);
+        if (!timeSlot.HasValue)
+            return UnprocessableEntity(new { code = "OUTSIDE_WORKING_HOURS", message = "Thời gian nằm ngoài giờ làm việc." });
+
         var patientConflict = await dbContext.Appointments.AsNoTracking().AnyAsync(item =>
             item.DeletedAt == null && (item.PatientUuid == patient.Uuid || (request.DoctorUuid.HasValue && item.DoctorUuid == request.DoctorUuid)) && item.AppointmentDate == appointmentAtUtc
             && blockingStatuses.Contains(item.Status), cancellationToken);
         var appointmentCount = await dbContext.Appointments.AsNoTracking().CountAsync(item =>
             item.DeletedAt == null && item.HospitalUuid == request.HospitalUuid && item.AppointmentDate == appointmentAtUtc
             && blockingStatuses.Contains(item.Status), cancellationToken);
-        var roomCapacity = await RoomAvailability.GetBookingCapacityAsync(dbContext, request.HospitalUuid, cancellationToken, hospital.NumberOfRoom);
-        if (patientConflict || appointmentCount >= roomCapacity)
+        var bookingCapacity = await dbContext.HospitalWorkings.AsNoTracking()
+            .Where(item => item.HospitalUuid == request.HospitalUuid && item.WorkingUuid == timeSlot.Value && item.IsActive)
+            .Select(item => item.BookingCapacity)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (patientConflict || appointmentCount >= bookingCapacity)
             return Conflict(new { code = "SLOT_CONFLICT", message = "Thời gian này vừa không còn khả dụng. Vui lòng chọn thời gian khác." });
-
-        var localAppointment = TimeZoneInfo.ConvertTimeFromUtc(appointmentAtUtc, GetVietnamTimeZone());
-        var timeSlot = await FindBookingSlot(hospital.Uuid, request.DoctorUuid, localAppointment, cancellationToken);
-        if (!timeSlot.HasValue)
-            return UnprocessableEntity(new { code = "OUTSIDE_WORKING_HOURS", message = "Thời gian nằm ngoài giờ làm việc." });
 
         var now = DateTime.UtcNow;
         var appointment = new Appointment
@@ -195,7 +206,23 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
                 Uuid = Guid.NewGuid(), AppointmentUuid = appointment.Uuid, MedicalServiceUuid = requestedService.Uuid,
                 Price = requestedService.Price, Status = AppointmentMedicalServiceStatus.InProgress
             });
+        var paymentTransaction = new PaymentTransaction
+        {
+            Uuid = Guid.NewGuid(),
+            AppointmentUuid = appointment.Uuid,
+            Method = PaymentMethod.Transfer,
+            Purpose = PaymentTransactionPurpose.Deposit,
+            Status = PaymentTransactionStatus.Pending,
+            Amount = BookingDepositAmount,
+            Code = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(),
+            CreatedAt = now,
+        };
+        dbContext.PaymentTransactions.Add(paymentTransaction);
         await dbContext.SaveChangesAsync(cancellationToken);
+        var paymentEndpoint = sepay.CreateEndpoint(
+            paymentTransaction.Uuid,
+            paymentTransaction.Code,
+            paymentTransaction.Amount);
 
         return StatusCode(StatusCodes.Status201Created, new
         {
@@ -217,6 +244,12 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
                 doctorUuid = appointment.DoctorUuid,
                 isWalkIn = false,
                 guestPhone = (string?)null,
+                payment = new
+                {
+                    endpoint = paymentEndpoint.Endpoint,
+                    amount = paymentEndpoint.Amount,
+                    uuid = paymentTransaction.Uuid,
+                },
                 appointment.CreatedAt,
                 appointment.UpdatedAt
             }
@@ -451,7 +484,7 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
 
     private async Task<bool> HasAppointmentConflictAsync(Appointment appointment, DateTime appointmentAt, CancellationToken cancellationToken)
     {
-        var blockingStatuses = new[] { AppointmentStatus.Pending, AppointmentStatus.Approved, AppointmentStatus.Done, AppointmentStatus.CheckedIn, AppointmentStatus.InProgress };
+        var blockingStatuses = new[] { AppointmentStatus.Approved, AppointmentStatus.Done, AppointmentStatus.CheckedIn, AppointmentStatus.InProgress };
         var patientConflict = await dbContext.Appointments.AsNoTracking().AnyAsync(item =>
             item.Uuid != appointment.Uuid && item.DeletedAt == null && item.PatientUuid == appointment.PatientUuid
             && item.AppointmentDate == appointmentAt && blockingStatuses.Contains(item.Status), cancellationToken);
@@ -659,9 +692,9 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
         var time = TimeOnly.FromDateTime(localTime);
         var day = (int)localTime.DayOfWeek;
         var query = dbContext.TimeWorkings.AsNoTracking().Where(item =>
-            item.DeletedAt == null && item.Status == BaseStatus.Active && item.DayOfWeek == day &&
-            item.StartTime <= time && item.EndTime > time && dbContext.HospitalWorkings.Any(assignment =>
-                assignment.HospitalUuid == hospitalUuid && assignment.WorkingUuid == item.Uuid));
+                item.DeletedAt == null && item.Status == BaseStatus.Active && item.DayOfWeek == day &&
+                item.StartTime <= time && item.EndTime > time && dbContext.HospitalWorkings.Any(assignment =>
+                assignment.HospitalUuid == hospitalUuid && assignment.WorkingUuid == item.Uuid && assignment.IsActive));
         if (doctorUuid.HasValue)
         {
             var doctorSlots = DoctorWorkingSlots(hospitalUuid, doctorUuid.Value);
@@ -753,6 +786,9 @@ public sealed class AppointmentService(DBContext dbContext) : ControllerBase
                 cancellationToken))
             return Conflict(new { message = "All additional services must be completed first", error = "SERVICES_INCOMPLETE" });
 
+        await hospitalPaymentService.RecalculateAppointmentTotalPriceAsync(
+            appointment.Uuid,
+            cancellationToken);
         appointment.Status = AppointmentStatus.Done;
         appointment.DoctorNote = request.DoctorNote ?? appointment.DoctorNote;
         appointment.UpdatedAt = DateTime.UtcNow;

@@ -49,9 +49,10 @@ public class PublicService(DBContext context)
     public async Task<DoctorResponse[]> GetDoctorsAsync()
     {
         var doctors = await context.DoctorProfiles
-        .AsNoTracking()
-        .Where(x => x.DeletedAt == null)
-        .Where(x => !x.AccountUuid.HasValue || context.Accounts.Any(account =>
+            .AsNoTracking()
+            .Where(x => x.IsFeatured)
+            .Where(x => x.DeletedAt == null)
+            .Where(x => !x.AccountUuid.HasValue || context.Accounts.Any(account =>
             account.Uuid == x.AccountUuid.Value
             && account.Status == BaseStatus.Active
             && account.DeletedAt == null))
